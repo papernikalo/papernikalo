@@ -146,7 +146,7 @@ export async function createOrder(productId: string) {
     currency: "INR" as const,
     name: product.name,
     description: product.summary,
-    image: absoluteUrl("/favicon.ico"),
+    image: absoluteUrl("/brand/papernikalo-icon-512.png"),
     claim: signClaim(
       {
         orderId: order.id,

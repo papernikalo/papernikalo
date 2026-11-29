@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { SiteLogo } from "@/components/site-logo";
 import type { PublicUser } from "@/lib/auth-config";
-import { siteName } from "@/lib/site";
 
 const headerLinks = [
   { href: "/typing", label: "Typing", currentClass: "font-semibold text-[#C2410C]" },
@@ -150,11 +150,8 @@ export function SiteHeader({
         aria-label="Primary"
         className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-4"
       >
-        <Link
-          href="/"
-          className="font-display text-[22px] font-bold tracking-tight text-[#111827]"
-        >
-          {siteName}
+        <Link href="/" aria-label="PaperNikalo home" className="inline-flex items-center">
+          <SiteLogo className="h-7 w-auto sm:h-8" />
         </Link>
         <div className="flex flex-wrap items-center gap-6 text-[15px] font-medium">
           {headerLinks.map((link) => {

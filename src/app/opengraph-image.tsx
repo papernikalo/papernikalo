@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { siteName, siteTagline } from "@/lib/site";
 
@@ -5,7 +7,10 @@ export const alt = `${siteName}. ${siteTagline}.`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-export default function OpenGraphImage() {
+export default async function OpenGraphImage() {
+  const logo = await readFile(join(process.cwd(), "public/brand/papernikalo-logo-1200.png"));
+  const logoSrc = `data:image/png;base64,${logo.toString("base64")}`;
+
   return new ImageResponse(
     (
       <div
@@ -15,25 +20,12 @@ export default function OpenGraphImage() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "center",
-          backgroundColor: "#f3f5f7",
+          backgroundColor: "#F6F7F9",
           padding: "80px",
         }}
       >
-        <div style={{ display: "flex", fontSize: 28, color: "#1d4e89" }}>
-          Central and state exams
-        </div>
-        <div
-          style={{
-            display: "flex",
-            marginTop: 28,
-            fontSize: 76,
-            lineHeight: 1.05,
-            color: "#1c2834",
-          }}
-        >
-          {siteName}
-        </div>
-        <div style={{ display: "flex", marginTop: 28, fontSize: 36, color: "#52606d" }}>
+        <img src={logoSrc} width={560} height={118} alt="" />
+        <div style={{ display: "flex", marginTop: 36, fontSize: 36, color: "#4B5563" }}>
           {siteTagline}
         </div>
       </div>
