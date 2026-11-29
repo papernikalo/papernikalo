@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { tools } from "@/lib/content";
 import { merchant } from "@/lib/merchant";
-import { getSiteUrl, pageUrl, siteName, siteTagline } from "@/lib/site";
+import { absoluteUrl, getSiteUrl, pageUrl, siteName, siteTagline } from "@/lib/site";
 
 /** Date of the public page set published in the sitemap. */
 const sitemapUpdated = "2026-11-25";
@@ -316,6 +316,7 @@ export function siteJsonLd() {
     "@id": organizationId(),
     name: merchant.legalName,
     url: getSiteUrl(),
+    logo: absoluteUrl("/brand/papernikalo-icon-512.png"),
     email: merchant.email,
     address: {
       "@type": "PostalAddress",
