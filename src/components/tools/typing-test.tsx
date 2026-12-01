@@ -305,8 +305,6 @@ export function TypingTest({
     setPassageId(value);
     const item = passages[Number(value)];
     if (item?.language) setLanguage(item.language);
-    const savedMinutes = passages[Number(value)]?.minutes;
-    if (savedMinutes) setDuration(String(savedMinutes * 60));
   }
 
   function begin() {
@@ -322,8 +320,6 @@ export function TypingTest({
       setPassageId(nextId);
       setPassageChoice("random");
     }
-    const savedMinutes = passages[Number(nextId)]?.minutes;
-    if (savedMinutes) setDuration(String(savedMinutes * 60));
     const savedLanguage = passages[Number(nextId)]?.language;
     if (savedLanguage) setLanguage(savedLanguage);
     reset();

@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
       { source: "/shipping", destination: "/contact", permanent: true },
       { source: "/subscribe", destination: "/services", permanent: true },
       { source: "/pricing", destination: "/services", permanent: true },
+      { source: "/assistant", destination: "/", permanent: false },
     ];
   },
   cacheComponents: true,

@@ -5,6 +5,7 @@ import { AccountSlot } from "@/components/account-slot";
 import { AuthProvider } from "@/components/auth-provider";
 import { PracticeCatalogWarmup } from "@/components/practice-catalog-warmup";
 import { JsonLd } from "@/components/json-ld";
+import { SiteChatbot } from "@/components/site-chatbot";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { ChromeGate, ChromeProvider } from "@/components/test-chrome";
@@ -64,6 +65,9 @@ gtag('js', new Date());`}
               {children}
               <ChromeGate>
                 <SiteFooter />
+              </ChromeGate>
+              <ChromeGate>
+                <SiteChatbot />
               </ChromeGate>
             </ChromeProvider>
           </AuthProvider>
