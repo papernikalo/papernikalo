@@ -480,14 +480,14 @@ export function StenoPractice({
     return (
       <div className="bg-[#F5F6F8] text-[#111827]">
         {startDialogs()}
-        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-6 py-8 lg:flex-row lg:items-start lg:gap-8">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-6 sm:gap-6 sm:px-6 sm:py-8 lg:flex-row lg:items-start lg:gap-8">
           <main className="flex min-w-0 flex-1 flex-col gap-5">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <p className="text-[13px] text-[#6B7280]">
                   <Link href="/" className="hover:text-[#111827]">Home</Link> / Steno
                 </p>
-                <h1 className="mt-1.5 font-display text-4xl font-bold">Choose your dictation</h1>
+                <h1 className="mt-1.5 font-display text-[32px] font-bold sm:text-4xl">Choose your dictation</h1>
               </div>
               <label className="flex h-11 w-full items-center gap-2 rounded-[10px] border border-[#D1D5DB] bg-white px-3.5 text-sm text-[#6B7280] sm:w-[280px]">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B7280" strokeWidth="2" aria-hidden="true">
@@ -650,7 +650,7 @@ export function StenoPractice({
     return (
       <div className="bg-[#F5F6F8] text-[#111827]">
         {startDialogs()}
-        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-6 py-8">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-6 sm:gap-6 sm:px-6 sm:py-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <p className="text-[13px] text-[#6B7280]">
@@ -709,7 +709,7 @@ export function StenoPractice({
                 {result.pass ? "PASS" : "FAIL"}
               </div>
               <div>
-                <div className={result.pass ? "font-display text-4xl leading-none font-bold text-[#14532D]" : "font-display text-4xl leading-none font-bold text-[#991B1B]"}>
+                <div className={result.pass ? "font-display text-[32px] leading-none font-bold text-[#14532D] sm:text-4xl" : "font-display text-[32px] leading-none font-bold text-[#991B1B] sm:text-4xl"}>
                   {result.errorPercent.toFixed(1)}%
                 </div>
                 <div className={result.pass ? "mt-1.5 text-sm text-[#166534]" : "mt-1.5 text-sm text-[#991B1B]"}>
@@ -817,43 +817,43 @@ export function StenoPractice({
       {startDialogs()}
       <LeaveGuard active={sessionOpen} storageKey={STENO_DRAFT_KEY} onLeave={abandonAttempt} />
       <div className="border-b border-[#E5E7EB] bg-white">
-        <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-3.5">
-          <div className="flex flex-wrap items-center gap-3.5">
-            <span className="font-display text-lg font-semibold">{dictation.title}</span>
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-3 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-3.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3.5">
+            <span className="font-display text-base font-semibold sm:text-lg">{dictation.title}</span>
             <span className={isTest && step === "type" ? "rounded-full bg-[#111827] px-2.5 py-1 text-xs font-medium text-white" : "rounded-full bg-[#FDE7DB] px-2.5 py-1 text-xs font-medium text-[#8A300A]"}>
               {speed} wpm · {language} · {isTest ? "Exam" : "Practice"}
             </span>
           </div>
           {isTest && step === "type" ? (
-            <div className="flex items-center gap-2.5 rounded-xl bg-[#FEF3C7] px-4 py-2 text-[#78350F]">
+            <div className="flex w-fit items-center gap-2.5 rounded-xl bg-[#FEF3C7] px-3 py-2 text-[#78350F] sm:px-4">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#78350F" strokeWidth="2" aria-hidden="true">
                 <circle cx="12" cy="13" r="8" />
                 <path d="M12 9v4l2 2M9 2h6" />
               </svg>
               <span className="text-[13px]">Time left</span>
-              <span className="font-display text-[22px] font-semibold">{clock(typeRemainingSeconds)}</span>
+              <span className="font-display text-[20px] font-semibold sm:text-[22px]">{clock(typeRemainingSeconds)}</span>
             </div>
           ) : (
             <button
               type="button"
               onClick={abandonAttempt}
-              className="h-10 rounded-[10px] border border-[#D1D5DB] bg-white px-4 text-sm"
+              className="h-10 w-fit rounded-[10px] border border-[#D1D5DB] bg-white px-4 text-sm"
             >
               Exit
             </button>
           )}
         </div>
       </div>
-      <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-6 py-7">
+      <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-5 sm:gap-6 sm:px-6 sm:py-7">
         <Stepper step={step} />
         {step === "listen" ? (
           <>
-            <section className="flex flex-col items-center gap-7 rounded-[20px] border border-[#E5E7EB] bg-white px-6 py-10 sm:px-10">
+            <section className="flex flex-col items-center gap-5 rounded-[20px] border border-[#E5E7EB] bg-white px-4 py-8 sm:gap-7 sm:px-10 sm:py-10">
               <div className="text-sm text-[#6B7280]">
                 {spokenWords === 0 && !playing ? "Ready to play" : `Now playing · segment ${segmentIndex + 1} of ${segmentCount}`}
               </div>
-              <div className="font-display text-5xl font-semibold tracking-tight sm:text-7xl">
-                {clock(elapsedSeconds)} <span className="text-3xl text-[#9CA3AF] sm:text-[40px]">/ {clock(totalSeconds)}</span>
+              <div className="font-display text-4xl font-semibold tracking-tight sm:text-7xl">
+                {clock(elapsedSeconds)} <span className="text-2xl text-[#9CA3AF] sm:text-[40px]">/ {clock(totalSeconds)}</span>
               </div>
               <div className="flex w-full gap-1" aria-label="Progress by 20-word segments">
                 {Array.from({ length: segmentCount }, (_, index) => (

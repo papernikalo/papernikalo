@@ -51,18 +51,18 @@ export function AdminEditor({
     setStenoList(steno);
   }, [steno]);
 
-  const passages = [...typingList].reverse();
-  const dictations = [...stenoList].reverse();
+  const passages = typingList;
+  const dictations = stenoList;
   const typingWords = typingList.reduce((sum, item) => sum + countWords(item.text), 0);
   const englishWords = stenoList.reduce((sum, item) => sum + countWords(item.english), 0);
   const hindiWords = stenoList.reduce((sum, item) => sum + countWords(item.hindi), 0);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-8 px-6 py-10 pb-16 text-[#111827]">
+    <div className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-6 px-4 py-8 pb-16 text-[#111827] sm:gap-8 sm:px-6 sm:py-10">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-2">
           <p className="text-sm font-semibold tracking-[0.08em] text-[#C2410C] uppercase">Admin</p>
-          <h1 className="font-display text-4xl font-bold tracking-tight">Content</h1>
+          <h1 className="font-display text-[32px] font-bold tracking-tight sm:text-4xl">Content</h1>
           <p className="max-w-xl text-base text-[#4B5563]">
             Signed in as {name}. Passages and dictations saved here are added to the practice pages.
           </p>
@@ -102,14 +102,14 @@ export function AdminEditor({
         <TypingPanel
           passages={passages}
           customExams={customExams}
-          onSaved={(item) => setTypingList((current) => [...current, item])}
+          onSaved={(item) => setTypingList((current) => [item, ...current])}
           onRemoved={(id) => setTypingList((current) => current.filter((item) => item.id !== id))}
         />
       ) : (
         <StenoPanel
           dictations={dictations}
           customDictations={customDictations}
-          onSaved={(item) => setStenoList((current) => [...current, item])}
+          onSaved={(item) => setStenoList((current) => [item, ...current])}
           onRemoved={(id) => setStenoList((current) => current.filter((item) => item.id !== id))}
         />
       )}

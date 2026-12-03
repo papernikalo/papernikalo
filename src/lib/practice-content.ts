@@ -87,8 +87,7 @@ export async function listTypingPassages(): Promise<SavedTypingPassage[]> {
   const rows = await db
     .collection<TypingDoc>("typingPassages")
     .find({}, { projection: { createdBy: 0 } })
-    .sort({ createdAt: 1 })
-    .limit(200)
+    .sort({ createdAt: -1 })
     .toArray();
   return rows.map((row) => ({
     id: row._id.toHexString(),
@@ -159,8 +158,7 @@ export async function listStenoDictations(): Promise<SavedStenoDictation[]> {
   const rows = await db
     .collection<StenoDoc>("stenoDictations")
     .find({}, { projection: { createdBy: 0 } })
-    .sort({ createdAt: 1 })
-    .limit(200)
+    .sort({ createdAt: -1 })
     .toArray();
   return rows.map((row) => ({
     id: row._id.toHexString(),

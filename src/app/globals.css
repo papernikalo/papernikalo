@@ -22,13 +22,13 @@
 }
 
 body {
-  background: #f6f7f9;
-  color: #111827;
+  background: #f6f7fb;
+  color: #16245c;
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
 :focus-visible {
-  outline: 2px solid #C2410C;
+  outline: 2px solid #f97316;
   outline-offset: 3px;
 }
 

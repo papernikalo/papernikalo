@@ -16,7 +16,7 @@ export const instant = false;
 
 export default async function AdminPage() {
   const user = await readCurrentUser();
-  if (!user) redirect("/sign-in");
+  if (!user) redirect("/sign-in?next=/admin");
 
   if (!user.admin) {
     return (

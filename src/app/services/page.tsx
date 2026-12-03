@@ -14,7 +14,7 @@ export const metadata: Metadata = privatePageMetadata({
 export const instant = false;
 
 export default async function ServicesPage() {
-  if (!(await hasSessionCookie())) redirect("/sign-in");
+  if (!(await hasSessionCookie())) redirect("/sign-in?next=/services");
 
   return (
     <PageFrame

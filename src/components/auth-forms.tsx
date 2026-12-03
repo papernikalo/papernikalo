@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
 import type { PublicUser } from "@/lib/auth-config";
+import { safeNextPath } from "@/lib/protected-routes";
 
 const fieldClass =
   "w-full rounded-xl border border-[#E3E6EB] bg-white px-3 py-2.5 text-sm text-[#111827]";
@@ -183,6 +184,7 @@ export function SignInForm({
   onCreateAccount?: () => void;
 } = {}) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { setUser } = useAuth();
   const [userId, setUserId] = useState("");
   const [password, setPassword] = useState("");
@@ -207,7 +209,7 @@ export function SignInForm({
       }
       setUser(body.user);
       if (onSignedIn) onSignedIn();
-      else router.push("/");
+      else router.push(safeNextPath(searchParams.get("next")));
     } catch {
       setError("Sign-in failed.");
     } finally {

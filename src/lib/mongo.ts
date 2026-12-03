@@ -31,6 +31,8 @@ async function ensureIndexes(db: Db) {
     stenoDictations.createIndex({ createdAt: 1 }),
     db.collection("practiceOptions").createIndex({ kind: 1, nameKey: 1 }, { unique: true }),
     db.collection("practiceOptions").createIndex({ kind: 1, slug: 1 }, { unique: true }),
+    db.collection("chatHistories").createIndex({ userId: 1 }, { unique: true }),
+    db.collection("chatHistories").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
 }
 

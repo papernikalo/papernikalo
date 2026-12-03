@@ -90,7 +90,7 @@ export function TypingTest({
     { value: "random", label: "Random passage" },
     ...passages.flatMap((item, index) =>
       passageFits(item, examId)
-        ? [{ value: String(index), label: item.minutes ? `${item.title} · ${item.minutes} min` : item.title }]
+        ? [{ value: String(index), label: item.title }]
         : [],
     ),
   ];
@@ -484,42 +484,42 @@ export function TypingTest({
         {startDialogs()}
         <LeaveGuard active storageKey={TYPING_DRAFT_KEY} onLeave={abandonTest} />
         <div className="border-b border-[#E3E6EB] bg-white">
-          <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-3.5">
-            <div className="flex flex-wrap items-center gap-3.5">
-              <span className="font-display text-xl font-bold">{exam.name}</span>
-              <span className="rounded-full bg-[#FFF7F2] px-3 py-1.5 text-[13px] font-semibold text-[#C2410C]">
-                {exam.name} · {language} · {durationLabel}
+          <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-3 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:px-6 sm:py-3.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3.5">
+              <span className="font-display text-lg font-bold sm:text-xl">{exam.name}</span>
+              <span className="rounded-full bg-[#FFF7F2] px-2.5 py-1 text-[12px] font-semibold text-[#C2410C] sm:px-3 sm:py-1.5 sm:text-[13px]">
+                {language} · {durationLabel}
               </span>
             </div>
-            <div className="flex items-center gap-2.5">{testActions()}</div>
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">{testActions()}</div>
           </div>
         </div>
-        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-6 py-7 pb-16">
-          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="flex flex-col gap-1 rounded-xl bg-[#111827] px-5 py-4 text-white">
-              <span className="text-[13px] text-[#D1D5DB]">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 px-4 py-5 pb-16 sm:gap-5 sm:px-6 sm:py-7">
+          <section className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+            <div className="flex flex-col gap-1 rounded-xl bg-[#111827] px-3.5 py-3 text-white sm:px-5 sm:py-4">
+              <span className="text-[12px] text-[#D1D5DB] sm:text-[13px]">
                 Time left
               </span>
-              <span className="font-display text-[32px] leading-none font-bold">{formatClock(remaining)}</span>
+              <span className="font-display text-[26px] leading-none font-bold sm:text-[32px]">{formatClock(remaining)}</span>
             </div>
-            <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-5 py-4">
-              <span className="text-[13px] text-[#4B5563]">Live speed</span>
-              <span className="font-display text-[32px] leading-none font-bold">
-                {liveGross} <span className="text-base font-medium text-[#4B5563]">wpm</span>
+            <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-3.5 py-3 sm:px-5 sm:py-4">
+              <span className="text-[12px] text-[#4B5563] sm:text-[13px]">Live speed</span>
+              <span className="font-display text-[26px] leading-none font-bold sm:text-[32px]">
+                {liveGross} <span className="text-sm font-medium text-[#4B5563] sm:text-base">wpm</span>
               </span>
             </div>
-            <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-5 py-4">
-              <span className="text-[13px] text-[#4B5563]">Accuracy</span>
-              <span className="font-display text-[32px] leading-none font-bold">
+            <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-3.5 py-3 sm:px-5 sm:py-4">
+              <span className="text-[12px] text-[#4B5563] sm:text-[13px]">Accuracy</span>
+              <span className="font-display text-[26px] leading-none font-bold sm:text-[32px]">
                 {liveAccuracy.toFixed(1)}
-                <span className="text-base font-medium text-[#4B5563]">%</span>
+                <span className="text-sm font-medium text-[#4B5563] sm:text-base">%</span>
               </span>
             </div>
-            <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-5 py-4">
-              <span className="text-[13px] text-[#4B5563]">Words typed</span>
-              <span className="font-display text-[32px] leading-none font-bold">
+            <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-3.5 py-3 sm:px-5 sm:py-4">
+              <span className="text-[12px] text-[#4B5563] sm:text-[13px]">Words typed</span>
+              <span className="font-display text-[26px] leading-none font-bold sm:text-[32px]">
                 {typedWords.length}{" "}
-                <span className="text-base font-medium text-[#4B5563]">/ {passage.words.length}</span>
+                <span className="text-sm font-medium text-[#4B5563] sm:text-base">/ {passage.words.length}</span>
               </span>
             </div>
           </section>
@@ -531,7 +531,7 @@ export function TypingTest({
             aria-label="Passage"
             onCopy={blockClipboard}
             onCut={blockClipboard}
-            className="h-[230px] overflow-y-auto rounded-2xl border border-[#E3E6EB] bg-white px-8 font-passage text-[19px] leading-[38px] select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="h-[200px] overflow-y-auto rounded-2xl border border-[#E3E6EB] bg-white px-4 font-passage text-[17px] leading-[34px] select-none sm:h-[230px] sm:px-8 sm:text-[19px] sm:leading-[38px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {passage.words.map((word, index) => (
               <span key={`${word}-${index}`}>
@@ -570,7 +570,7 @@ export function TypingTest({
               onCopy={blockClipboard}
               onCut={blockClipboard}
               onContextMenu={blockClipboard}
-              className="box-border min-h-[180px] w-full resize-y rounded-xl border-2 border-[#C2410C] bg-white px-5 py-[18px] font-passage text-lg leading-[1.8] text-[#111827] focus:outline-none disabled:opacity-70"
+              className="box-border min-h-[150px] w-full resize-y rounded-xl border-2 border-[#C2410C] bg-white px-4 py-4 font-passage text-base leading-[1.8] text-[#111827] focus:outline-none disabled:opacity-70 sm:min-h-[180px] sm:px-5 sm:py-[18px] sm:text-lg"
             />
             <div className="flex flex-wrap gap-4 text-[13px] text-[#4B5563]">
               <span className="inline-flex items-center gap-1.5">
@@ -596,7 +596,7 @@ export function TypingTest({
   return (
     <div className="bg-[#F6F7F9] text-[#111827]">
       {startDialogs()}
-      <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-7 px-6 py-10 pb-[72px]">
+      <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-8 pb-16 sm:gap-7 sm:px-6 sm:py-10 sm:pb-[72px]">
         <div className="flex flex-col gap-2">
           <p className="text-sm text-[#4B5563]">
             <Link href="/" className="text-[#4B5563] hover:text-[#111827]">
@@ -604,13 +604,13 @@ export function TypingTest({
             </Link>{" "}
             / Typing
           </p>
-          <h1 className="font-display text-4xl font-bold">Choose your exam body</h1>
+          <h1 className="font-display text-[32px] font-bold sm:text-4xl">Choose your exam body</h1>
           <p className="text-base text-[#4B5563]">
             The test follows the selected exam&apos;s time and how mistakes are counted.
           </p>
         </div>
-        <div className="flex flex-wrap items-start gap-7">
-          <section className="grid min-w-0 flex-[999_1_560px] grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+        <div className="flex flex-col items-stretch gap-5 sm:flex-wrap sm:items-start sm:gap-7 lg:flex-row">
+          <section className="grid min-w-0 w-full flex-[999_1_560px] grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4">
             {exams.map((item) => {
               const selected = item.id === examId;
               return (
@@ -639,7 +639,7 @@ export function TypingTest({
               );
             })}
           </section>
-          <aside className="flex flex-[1_1_320px] flex-col gap-[22px] rounded-2xl border border-[#E3E6EB] bg-white p-6">
+          <aside className="flex w-full flex-[1_1_320px] flex-col gap-5 rounded-2xl border border-[#E3E6EB] bg-white p-4 sm:gap-[22px] sm:p-6 lg:max-w-md">
             <div className="flex flex-col gap-1">
               <span className="text-[13px] font-semibold tracking-[0.06em] text-[#4B5563] uppercase">
                 Test setup
@@ -759,13 +759,13 @@ function ResultView({
   const qualified = examTimed && result.pass;
   return (
     <div className="bg-[#F6F7F9] text-[#111827]">
-      <div ref={resultRef} className="mx-auto flex w-full max-w-[1200px] flex-col gap-7 px-6 py-10 pb-[72px]">
+      <div ref={resultRef} className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-8 pb-16 sm:gap-7 sm:px-6 sm:py-10 sm:pb-[72px]">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-col gap-2">
             <span className="text-sm text-[#4B5563]">
               {examName} · {language} · {durationLabel}
             </span>
-            <h1 className="font-display text-4xl font-bold">Your result</h1>
+            <h1 className="font-display text-[32px] font-bold sm:text-4xl">Your result</h1>
           </div>
           <span
             className={
@@ -783,7 +783,7 @@ function ResultView({
           <ScoreTile label="Full mistakes" value={String(result.fullMistakes)} tone="bad" />
           <ScoreTile label="Half mistakes" value={String(result.counts.half)} tone="warn" />
         </section>
-        <section className="flex flex-col gap-4 rounded-2xl border border-[#E3E6EB] bg-white px-8 py-7">
+        <section className="flex flex-col gap-4 rounded-2xl border border-[#E3E6EB] bg-white px-4 py-5 sm:px-8 sm:py-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">Mistakes in your passage</h2>
             <div className="flex flex-wrap gap-3.5 text-[13px] text-[#4B5563]">

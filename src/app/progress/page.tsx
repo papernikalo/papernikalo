@@ -14,7 +14,7 @@ export const metadata: Metadata = privatePageMetadata({
 export const instant = false;
 
 export default async function TypingProgressPage() {
-  if (!(await hasSessionCookie())) redirect("/sign-in");
+  if (!(await hasSessionCookie())) redirect("/sign-in?next=/progress");
 
   return (
     <PageFrame

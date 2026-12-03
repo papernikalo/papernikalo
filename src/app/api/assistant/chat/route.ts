@@ -1,9 +1,10 @@
 import { convertToModelMessages, stepCountIs, streamText, type UIMessage } from "ai";
 import { authFailure, authJson, rejectCrossSite } from "@/app/api/auth/http";
+import { saveChatHistory } from "@/lib/assistant/chat-history";
 import { assistantSystemPrompt } from "@/lib/assistant/prompt";
 import { createAssistantTools } from "@/lib/assistant/tools";
 import { AuthError } from "@/lib/auth-config";
-import { readAccessUserId } from "@/lib/auth";
+import { readCurrentUser } from "@/lib/auth";
 import { assertQwenConfigured, qwenConfig, qwenModel } from "@/lib/qwen";
 
 export const maxDuration = 120;
@@ -21,7 +22,8 @@ export async function POST(request: Request) {
 
     assertQwenConfigured();
 
-    const userId = await readAccessUserId();
+    const user = await readCurrentUser();
+    const userId = user?.userId ?? null;
     const tools = createAssistantTools({ userId });
 
     const result = streamText({
@@ -37,7 +39,17 @@ export async function POST(request: Request) {
       },
     });
 
-    return result.toUIMessageStreamResponse();
+    return result.toUIMessageStreamResponse({
+      originalMessages: messages,
+      onFinish: async ({ messages: next, isAborted, isCancelled }) => {
+        if (!userId || isAborted || isCancelled) return;
+        try {
+          await saveChatHistory(userId, next);
+        } catch (error) {
+          console.error("chat history save failed", error);
+        }
+      },
+    });
   } catch (error) {
     if (error instanceof AuthError) {
       return authJson({ error: error.message }, error.status);

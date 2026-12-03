@@ -5,6 +5,9 @@ import { AccountSlot } from "@/components/account-slot";
 import { AuthProvider } from "@/components/auth-provider";
 import { PracticeCatalogWarmup } from "@/components/practice-catalog-warmup";
 import { JsonLd } from "@/components/json-ld";
+import { ExceptHome } from "@/components/except-home";
+import { HomeOnly } from "@/components/home-only";
+import { LaunchBanner } from "@/components/launch-banner";
 import { SiteChatbot } from "@/components/site-chatbot";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -55,19 +58,26 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());`}
         </Script>
-        <div className="flex min-h-full flex-1 flex-col bg-[#F6F7F9] font-sans text-[#111827]">
+        <div className="flex min-h-full flex-1 flex-col bg-[#F6F7FB] font-sans text-[#16245C]">
           <PracticeCatalogWarmup />
           <AuthProvider>
             <ChromeProvider>
               <ChromeGate>
+                <HomeOnly>
+                  <LaunchBanner />
+                </HomeOnly>
                 <SiteHeader mobileAccount={<AccountSlot />} desktopAccount={<AccountSlot />} />
               </ChromeGate>
               {children}
               <ChromeGate>
-                <SiteFooter />
+                <HomeOnly>
+                  <SiteFooter />
+                </HomeOnly>
               </ChromeGate>
               <ChromeGate>
-                <SiteChatbot />
+                <ExceptHome>
+                  <SiteChatbot />
+                </ExceptHome>
               </ChromeGate>
             </ChromeProvider>
           </AuthProvider>

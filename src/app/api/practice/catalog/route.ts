@@ -13,7 +13,7 @@ export async function GET() {
         steno: steno.map(({ id, title, english, hindi, topic }) => ({ id, title, english, hindi, topic })),
         exams,
       },
-      { headers: { "Cache-Control": "private, max-age=30" } },
+      { headers: { "Cache-Control": "no-store" } },
     );
   } catch {
     return Response.json({ typing: [], steno: [], exams: [] }, { headers: { "Cache-Control": "no-store" } });

@@ -14,7 +14,7 @@ export const metadata: Metadata = privatePageMetadata({
 export const instant = false;
 
 export default async function TransactionsPage() {
-  if (!(await hasSessionCookie())) redirect("/sign-in");
+  if (!(await hasSessionCookie())) redirect("/sign-in?next=/transactions");
 
   return (
     <LegalPage title="Transactions" description="Payments captured for this account, newest first.">
