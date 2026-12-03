@@ -101,11 +101,12 @@ export function TransactionList() {
           ) : (
             <tr>
               <td colSpan={5} className="px-3 py-3 text-[#4B5563]">
-                No payments yet.{" "}
+                No payments yet.
+                {/*{" "}
                 <Link href="/services" className="underline underline-offset-4">
                   Choose a service
                 </Link>{" "}
-                when you are ready. The charge is saved here after it is captured.
+                when you are ready. The charge is saved here after it is captured.*/}
               </td>
             </tr>
           )}

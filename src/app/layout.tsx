@@ -68,7 +68,7 @@ gtag('js', new Date());`}
                 </HomeOnly>
                 <SiteHeader mobileAccount={<AccountSlot />} desktopAccount={<AccountSlot />} />
               </ChromeGate>
-              {children}
+              <div className="flex min-h-0 flex-1 flex-col">{children}</div>
               <ChromeGate>
                 <HomeOnly>
                   <SiteFooter />

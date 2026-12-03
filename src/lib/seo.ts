@@ -106,6 +106,24 @@ export const publicPages: PublicPage[] = [
     lastModified: sitemapUpdated,
   },
   {
+    path: "/ask-ai",
+    title: "Ask PaperNikalo AI",
+    description:
+      "Ask about typing tests, steno dictation, exam rules, and practice plans in English or Hindi. Sign in to keep chats for 10 days.",
+    keywords: [
+      "PaperNikalo AI",
+      "typing test doubts",
+      "steno practice help",
+      "exam typing rules",
+      "SSC typing AI",
+    ],
+    crumb: "Ask AI",
+    parent: "/",
+    changeFrequency: "monthly",
+    priority: 0.7,
+    lastModified: sitemapUpdated,
+  },
+  {
     path: "/jobs",
     title: "Sample government job notices",
     description:

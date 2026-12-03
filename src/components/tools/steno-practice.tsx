@@ -484,9 +484,6 @@ export function StenoPractice({
           <main className="flex min-w-0 flex-1 flex-col gap-5">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <p className="text-[13px] text-[#6B7280]">
-                  <Link href="/" className="hover:text-[#111827]">Home</Link> / Steno
-                </p>
                 <h1 className="mt-1.5 font-display text-[32px] font-bold sm:text-4xl">Choose your dictation</h1>
               </div>
               <label className="flex h-11 w-full items-center gap-2 rounded-[10px] border border-[#D1D5DB] bg-white px-3.5 text-sm text-[#6B7280] sm:w-[280px]">

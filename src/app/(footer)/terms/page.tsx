@@ -24,8 +24,8 @@ export default function TermsPage() {
       <JsonLd data={pageJsonLd(page)} />
       <PolicyNav />
       <p>
-        {merchant.legalName} offers {siteName}. Using the site or paying for the form tools means
-        you accept these terms.
+        {merchant.legalName} offers {siteName}. Using the site
+        {/* or paying for the form tools */} means you accept these terms.
       </p>
       <PolicyAccordion
         items={[
@@ -41,18 +41,18 @@ export default function TermsPage() {
               </p>
             ),
           },
-          {
-            id: "payment",
-            title: "Price and payment",
-            children: (
-              <p>
-                The price is shown in Indian rupees and is the amount charged. You enter card, UPI, or
-                netbanking details only in the payment window. A payment is complete when that window
-                confirms the amount and this server checks it. Closing the window before that is not a
-                purchase.
-              </p>
-            ),
-          },
+          // {
+          //   id: "payment",
+          //   title: "Price and payment",
+          //   children: (
+          //     <p>
+          //       The price is shown in Indian rupees and is the amount charged. You enter card, UPI, or
+          //       netbanking details only in the payment window. A payment is complete when that window
+          //       confirms the amount and this server checks it. Closing the window before that is not a
+          //       purchase.
+          //     </p>
+          //   ),
+          // },
           {
             id: "use",
             title: "Acceptable use",

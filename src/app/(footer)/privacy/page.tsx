@@ -32,7 +32,7 @@ export default function PrivacyPage() {
             title: "What is collected",
             children: (
               <>
-                <p>
+                {/* <p>
                   A payment is available only after you sign in. It uses the name, email, and mobile number
                   from your account so the payment window can show them. {siteName} does not keep a separate
                   copy of the payment form.
@@ -42,21 +42,32 @@ export default function PrivacyPage() {
                   only to check that the amount was captured for the order this server created. Card numbers,
                   UPI PINs, and netbanking passwords are entered in the payment window and are not sent to{" "}
                   {siteName}.
-                </p>
-                <p className="mt-3">
+                </p> */}
+                <p>
                   The host may keep a technical log of the address that requested a page, the time, and the
                   path. That log is used to run and protect the site.
                 </p>
               </>
             ),
           },
+          // {
+          //   id: "shared",
+          //   title: "Who it is shared with",
+          //   children: (
+          //     <p>
+          //       The company that takes the payment handles the card, UPI, or netbanking details under its
+          //       own privacy policy. {merchant.legalName} does not sell personal information.
+          //     </p>
+          //   ),
+          // },
           {
             id: "shared",
             title: "Who it is shared with",
             children: (
               <p>
-                The company that takes the payment handles the card, UPI, or netbanking details under its
-                own privacy policy. {merchant.legalName} does not sell personal information.
+                {/* The company that takes the payment handles the card, UPI, or netbanking details under its
+                own privacy policy. */}
+                {merchant.legalName} does not sell personal information.
               </p>
             ),
           },
@@ -65,9 +76,11 @@ export default function PrivacyPage() {
             title: "How long it is kept",
             children: (
               <p>
-                Account details stay until you ask for the account to be deleted. The payment record is
-                kept by the company that took the payment. A technical log is kept only as long as the
-                host needs it for security. Payment card numbers are not stored here.
+                Account details stay until you ask for the account to be deleted.
+                {/* The payment record is
+                kept by the company that took the payment. */} A technical log is kept only as long as the
+                host needs it for security.
+                {/* Payment card numbers are not stored here. */}
               </p>
             ),
           },
@@ -76,12 +89,15 @@ export default function PrivacyPage() {
             title: "Your request",
             children: (
               <p>
-                To ask about a payment, or for a correction or deletion of information {merchant.legalName}{" "}
+                To ask
+                {/* about a payment, or */} for a correction or deletion of information {merchant.legalName}{" "}
                 actually holds, write through the{" "}
                 <Link href="/contact" className="underline underline-offset-4">
                   contact
                 </Link>{" "}
-                page and include the payment id.
+                page
+                {/* and include the payment id */}
+                .
               </p>
             ),
           },

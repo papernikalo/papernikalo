@@ -228,11 +228,12 @@ export function RazorpayCheckout({
         By paying you agree to the{" "}
         <Link href="/terms" className="underline underline-offset-4">
           terms
-        </Link>{" "}
+        </Link>
+        {/*{" "}
         and the{" "}
         <Link href="/refunds" className="underline underline-offset-4">
           cancellation and refund policy
-        </Link>
+        </Link>*/}
         .
       </p>
       {notice ? (

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -14,6 +15,7 @@ import { useAuth } from "@/components/auth-provider";
 import { LeaveGuard } from "@/components/leave-guard";
 import { ConfirmStartDialog, SignInModal } from "@/components/start-dialogs";
 import { useTestChrome } from "@/components/test-chrome";
+import { typingWordsPerMinute } from "@/lib/content-fields";
 import { examBodies, type ExamChoice } from "@/lib/exam-bodies";
 import { usePracticeCatalog, usePracticeReady } from "@/lib/practice-catalog";
 import type { TypingPassage } from "@/lib/typing-passages";
@@ -27,6 +29,11 @@ import {
   type AlignedWord,
   type TypingScore,
 } from "@/lib/typing-score";
+
+const WORD_PENDING = "text-[#6B7280]";
+const WORD_OK = "text-[#166534]";
+const WORD_BAD = "bg-[#FEF2F2] text-[#B91C1C] underline decoration-2 underline-offset-4";
+const WORD_CURRENT = "rounded bg-[#FFE4D6] px-[3px] text-[#111827]";
 
 const durationChoices = [
   { value: "300", label: "5 min" },
@@ -69,14 +76,27 @@ export function TypingTest({
   const [allowBackspace, setAllowBackspace] = useState(true);
   const [highlight, setHighlight] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [typed, setTyped] = useState("");
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [finished, setFinished] = useState(false);
-  const [now, setNow] = useState(0);
   const [result, setResult] = useState<TypingScore | null>(null);
   const keystrokes = useRef(0);
   const settled = useRef(false);
+  const typedRef = useRef("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const typedPaint = useRef(0);
   const passageRef = useRef<HTMLDivElement>(null);
+  const wordNodesRef = useRef<HTMLElement[]>([]);
+  const paintState = useRef({ completed: 0, current: 0, correct: 0 });
+  const typedWordsCache = useRef({ text: "", words: [] as string[] });
+  const liveRefs = useRef({
+    speed: null as HTMLSpanElement | null,
+    accuracy: null as HTMLSpanElement | null,
+    words: null as HTMLSpanElement | null,
+    progress: null as HTMLDivElement | null,
+  });
+  const startedAtRef = useRef<number | null>(null);
+  const highlightRef = useRef(highlight);
+  const durationRef = useRef(Number(duration));
   const resultRef = useRef<HTMLDivElement>(null);
   const { user, ready } = useAuth();
   const [saveNote, setSaveNote] = useState("");
@@ -108,11 +128,21 @@ export function TypingTest({
       clearLocalDraft(TYPING_DRAFT_KEY);
       return;
     }
-    writeLocalDraft(
-      TYPING_DRAFT_KEY,
-      JSON.stringify({ typed, passageId, examId, language, duration, allowBackspace }),
-    );
-  }, [phase, typed, passageId, examId, language, duration, allowBackspace]);
+    const handle = window.setInterval(() => {
+      writeLocalDraft(
+        TYPING_DRAFT_KEY,
+        JSON.stringify({
+          typed: typedRef.current,
+          passageId,
+          examId,
+          language,
+          duration,
+          allowBackspace,
+        }),
+      );
+    }, 2000);
+    return () => window.clearInterval(handle);
+  }, [phase, passageId, examId, language, duration, allowBackspace]);
 
   const passage = useMemo(() => {
     const fitting = passages.filter((item) => passageFits(item, examId));
@@ -122,18 +152,31 @@ export function TypingTest({
         ? [start, ...fitting.filter((item) => item !== start)]
         : fitting;
     const source = ordered.length ? ordered : passages;
+    const budget = Math.ceil((Number(duration) / 60) * typingWordsPerMinute * 1.25) || 500;
+    const words: string[] = [];
+    for (const item of source) {
+      words.push(...wordsOf(item.text));
+      if (words.length >= budget) break;
+    }
     return {
       title: source[0]?.title ?? "Passage",
-      words: wordsOf(source.map((item) => item.text).join(" ")),
+      words: words.length > budget ? words.slice(0, budget) : words,
     };
-  }, [examId, passageId, passages]);
+  }, [examId, passageId, passages, duration]);
 
   const reset = useCallback(() => {
-    setTyped("");
+    if (typedPaint.current) {
+      cancelAnimationFrame(typedPaint.current);
+      typedPaint.current = 0;
+    }
+    typedRef.current = "";
+    if (inputRef.current) inputRef.current.value = "";
+    paintState.current = { completed: 0, current: 0, correct: 0 };
+    typedWordsCache.current = { text: "", words: [] };
+    startedAtRef.current = null;
     setStartedAt(null);
     setFinished(false);
     setResult(null);
-    setNow(0);
     setSaveNote("");
     setPaused(false);
     pauseStarted.current = null;
@@ -149,27 +192,28 @@ export function TypingTest({
   }, [reset]);
 
   const durationSeconds = Number(duration);
+  durationRef.current = durationSeconds;
+  highlightRef.current = highlight;
+  startedAtRef.current = startedAt;
   const passageReady = passage.words.length > 0;
-  const elapsed = startedAt === null ? 0 : Math.min(durationSeconds, (now - startedAt) / 1000);
-  const remaining = durationSeconds - elapsed;
-  const typedWords = wordsOf(typed);
-  const currentWord = typedWords.length - (/\s$/.test(typed) || !typed ? 0 : 1);
-  const liveChars = typed.replace(/\r?\n/g, " ").length;
-  const liveGross =
-    startedAt === null ? 0 : Math.round(liveChars / 5 / (Math.max(elapsed, 1) / 60));
+  const expireTest = useCallback(() => {
+    requestFinishRef.current({ fromTimer: true });
+  }, []);
 
   const finish = useCallback((options?: { fromTimer?: boolean; save?: boolean }) => {
-    if (finished || settled.current || startedAt === null) return;
-    if (!options?.fromTimer && typed.trim().length === 0) return;
+    if (finished || settled.current || startedAtRef.current === null) return;
+    const typedText = typedRef.current;
+    if (!options?.fromTimer && typedText.trim().length === 0) return;
     settled.current = true;
+    const started = startedAtRef.current;
     const pauseHold =
       pauseStarted.current === null ? 0 : Math.max(0, performance.now() - pauseStarted.current);
     const seconds = Math.min(
       durationSeconds,
-      Math.max(0, (performance.now() - startedAt - pauseHold) / 1000),
+      Math.max(0, (performance.now() - started - pauseHold) / 1000),
     );
     const score = scoreAttempt({
-      typedText: typed,
+      typedText,
       reference: passage.words,
       seconds,
       keystrokes: keystrokes.current,
@@ -215,17 +259,7 @@ export function TypingTest({
         setSaveNote("Saved on your account.");
       })
       .catch(() => setSaveNote("This attempt could not be saved on your account."));
-  }, [
-    finished,
-    startedAt,
-    durationSeconds,
-    typed,
-    passage.words,
-    passageId,
-    passages,
-    allowBackspace,
-    signedIn,
-  ]);
+  }, [finished, durationSeconds, passage.words, passageId, passages, allowBackspace, signedIn]);
 
   const finishRef = useRef(finish);
   useEffect(() => {
@@ -251,53 +285,128 @@ export function TypingTest({
   }, [ready, user]);
 
   useEffect(() => {
-    if (startedAt === null || finished || paused) return;
-    const timer = setInterval(() => {
-      const tick = performance.now();
-      setNow(tick);
-      if ((tick - startedAt) / 1000 >= durationSeconds) requestFinishRef.current({ fromTimer: true });
-    }, 250);
-    return () => clearInterval(timer);
-  }, [startedAt, finished, durationSeconds, paused]);
-
-  useEffect(() => {
     if (result) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [result]);
 
-  useEffect(() => {
-    const box = passageRef.current;
-    if (!box || phase !== "test") return;
-    const words = box.querySelectorAll<HTMLElement>("span[data-w]");
-    if (!words.length) return;
-    const word = words[Math.max(0, Math.min(currentWord, words.length - 1))];
-    const raw = word.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-    const top = Math.round(raw / 38) * 38;
-    if (Math.abs(box.scrollTop - top) < 2) return;
-    box.scrollTo({ top, behavior: "smooth" });
-  }, [currentWord, passage.words, phase]);
-
-  function blockClipboard(event: { preventDefault: () => void }) {
+  const blockClipboard = useCallback((event: { preventDefault: () => void }) => {
     event.preventDefault();
+  }, []);
+
+  function typedWordsOf(text: string) {
+    const cache = typedWordsCache.current;
+    if (cache.text === text) return cache.words;
+
+    // Mid-word growth: completed tokens are unchanged, so reuse the prior split.
+    if (
+      text.length > cache.text.length &&
+      text.startsWith(cache.text) &&
+      !/\s$/.test(cache.text) &&
+      !/\s/.test(text.slice(cache.text.length))
+    ) {
+      if (!cache.words.length && text.trim()) cache.words = [text.trim()];
+      cache.text = text;
+      return cache.words;
+    }
+
+    cache.text = text;
+    cache.words = wordsOf(text);
+    return cache.words;
+  }
+
+  function paintLiveUi(text: string) {
+    const words = passage.words;
+    const nodes = wordNodesRef.current;
+    if (!words.length || !nodes.length) return;
+
+    const typedWords = typedWordsOf(text);
+    const trailingSpace = /\s$/.test(text) || !text;
+    const currentWord = Math.max(0, typedWords.length - (trailingSpace ? 0 : 1));
+    const completedCount = trailingSpace ? typedWords.length : Math.max(0, typedWords.length - 1);
+    const prev = paintState.current;
+    const wordChanged = completedCount !== prev.completed || currentWord !== prev.current;
+
+    if (wordChanged) {
+      const from = Math.min(prev.completed, completedCount);
+      const to = Math.max(prev.completed, completedCount);
+      for (let index = from; index < to; index += 1) {
+        const node = nodes[index];
+        if (!node) continue;
+        if (index < completedCount) {
+          node.className = typedWords[index] === words[index] ? WORD_OK : WORD_BAD;
+        } else {
+          node.className = WORD_PENDING;
+        }
+      }
+
+      if (highlightRef.current) {
+        if (prev.current !== currentWord) {
+          const oldNode = nodes[prev.current];
+          if (oldNode && prev.current >= completedCount) oldNode.className = WORD_PENDING;
+        }
+        const nextNode = nodes[currentWord];
+        if (nextNode && currentWord >= completedCount) nextNode.className = WORD_CURRENT;
+      }
+
+      let correctCount = prev.correct;
+      if (completedCount > prev.completed) {
+        for (let index = prev.completed; index < completedCount; index += 1) {
+          if (typedWords[index] === words[index]) correctCount += 1;
+        }
+      } else if (completedCount < prev.completed) {
+        correctCount = 0;
+        for (let index = 0; index < completedCount; index += 1) {
+          if (typedWords[index] === words[index]) correctCount += 1;
+        }
+      }
+      paintState.current = { completed: completedCount, current: currentWord, correct: correctCount };
+
+      if (currentWord !== prev.current) {
+        const box = passageRef.current;
+        const focus = nodes[Math.min(currentWord, nodes.length - 1)];
+        if (box && focus) {
+          const raw =
+            focus.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+          const top = Math.round(raw / 38) * 38;
+          if (Math.abs(box.scrollTop - top) >= 2) box.scrollTop = top;
+        }
+      }
+    }
+
+    const started = startedAtRef.current;
+    const elapsed =
+      started === null
+        ? 0
+        : Math.min(durationRef.current, Math.max(0, (performance.now() - started) / 1000));
+    const liveGross =
+      started === null ? 0 : Math.round(text.length / 5 / (Math.max(elapsed, 1) / 60));
+    const done = paintState.current.completed;
+    const liveAccuracy = done === 0 ? 100 : (paintState.current.correct / done) * 100;
+    const progress = words.length ? Math.min(100, (typedWords.length / words.length) * 100) : 0;
+
+    const live = liveRefs.current;
+    if (live.speed) live.speed.textContent = String(liveGross);
+    if (live.accuracy) live.accuracy.textContent = liveAccuracy.toFixed(1);
+    if (live.words) live.words.textContent = String(typedWords.length);
+    if (live.progress) live.progress.style.width = `${progress}%`;
   }
 
   function onType(next: string) {
     if (finished || !passageReady) return;
-    if (!allowBackspace && next.length < typed.length) return;
-    setTyped(next);
+    if (!allowBackspace && next.length < typedRef.current.length) {
+      if (inputRef.current) inputRef.current.value = typedRef.current;
+      return;
+    }
+    typedRef.current = next;
+    if (typedPaint.current) return;
+    typedPaint.current = requestAnimationFrame(() => {
+      typedPaint.current = 0;
+      paintLiveUi(typedRef.current);
+    });
   }
 
   const durationLabel =
     durationChoices.find((item) => item.value === duration)?.label ??
     `${Math.max(1, Math.round(Number(duration) / 60))} min`;
-  const completedCount = /\s$/.test(typed) ? typedWords.length : Math.max(0, typedWords.length - 1);
-  let correctCount = 0;
-  for (let index = 0; index < completedCount; index += 1) {
-    if (typedWords[index] === passage.words[index]) correctCount += 1;
-  }
-  const liveAccuracy = completedCount === 0 ? 100 : (correctCount / completedCount) * 100;
-  const progress = passage.words.length
-    ? Math.min(100, (typedWords.length / passage.words.length) * 100)
-    : 0;
 
   function choosePassage(value: string) {
     setPassageChoice(value);
@@ -323,9 +432,7 @@ export function TypingTest({
     const savedLanguage = passages[Number(nextId)]?.language;
     if (savedLanguage) setLanguage(savedLanguage);
     reset();
-    const stamp = performance.now();
-    setNow(stamp);
-    setStartedAt(stamp);
+    setStartedAt(performance.now());
     setPhase("test");
   }
 
@@ -336,7 +443,7 @@ export function TypingTest({
 
   function requestFinish(options?: { fromTimer?: boolean }) {
     if (finished || settled.current || startedAt === null || pendingFinish.current) return;
-    if (!options?.fromTimer && typed.trim().length === 0) return;
+    if (!options?.fromTimer && typedRef.current.trim().length === 0) return;
     if (!ready || !user) {
       pendingFinish.current = options ?? {};
       if (!ready) return;
@@ -370,7 +477,6 @@ export function TypingTest({
             const held = performance.now() - (pauseStarted.current ?? performance.now());
             pauseStarted.current = null;
             setStartedAt((value) => (value === null ? value : value + held));
-            setNow(performance.now());
             setPaused(false);
           }}
           onSignedIn={() => {
@@ -407,12 +513,10 @@ export function TypingTest({
     const held = performance.now() - (pauseStarted.current ?? performance.now());
     pauseStarted.current = null;
     setStartedAt((value) => (value === null ? value : value + held));
-    setNow(performance.now());
     setPaused(false);
   }
 
   function testActions() {
-    const nothingTyped = typed.trim().length === 0;
     return (
       <>
         <button
@@ -435,7 +539,7 @@ export function TypingTest({
           <button
             type="button"
             onClick={() => requestFinish()}
-            disabled={startedAt === null || finished || nothingTyped}
+            disabled={startedAt === null || finished}
             className="inline-flex min-h-11 items-center rounded-lg bg-[#C2410C] px-[18px] font-semibold text-white disabled:opacity-50"
           >
             Submit test
@@ -443,16 +547,6 @@ export function TypingTest({
         )}
       </>
     );
-  }
-
-  function wordClass(index: number) {
-    if (index < completedCount) {
-      return typedWords[index] === passage.words[index]
-        ? "text-[#166534]"
-        : "bg-[#FEF2F2] text-[#B91C1C] underline decoration-2 underline-offset-4";
-    }
-    if (highlight && index === currentWord) return "rounded bg-[#FFE4D6] px-[3px] text-[#111827]";
-    return "text-[#6B7280]";
   }
 
   if (phase === "result" && result) {
@@ -495,59 +589,30 @@ export function TypingTest({
           </div>
         </div>
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 px-4 py-5 pb-16 sm:gap-5 sm:px-6 sm:py-7">
-          <section className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-            <div className="flex flex-col gap-1 rounded-xl bg-[#111827] px-3.5 py-3 text-white sm:px-5 sm:py-4">
-              <span className="text-[12px] text-[#D1D5DB] sm:text-[13px]">
-                Time left
-              </span>
-              <span className="font-display text-[26px] leading-none font-bold sm:text-[32px]">{formatClock(remaining)}</span>
-            </div>
-            <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-3.5 py-3 sm:px-5 sm:py-4">
-              <span className="text-[12px] text-[#4B5563] sm:text-[13px]">Live speed</span>
-              <span className="font-display text-[26px] leading-none font-bold sm:text-[32px]">
-                {liveGross} <span className="text-sm font-medium text-[#4B5563] sm:text-base">wpm</span>
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-3.5 py-3 sm:px-5 sm:py-4">
-              <span className="text-[12px] text-[#4B5563] sm:text-[13px]">Accuracy</span>
-              <span className="font-display text-[26px] leading-none font-bold sm:text-[32px]">
-                {liveAccuracy.toFixed(1)}
-                <span className="text-sm font-medium text-[#4B5563] sm:text-base">%</span>
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-3.5 py-3 sm:px-5 sm:py-4">
-              <span className="text-[12px] text-[#4B5563] sm:text-[13px]">Words typed</span>
-              <span className="font-display text-[26px] leading-none font-bold sm:text-[32px]">
-                {typedWords.length}{" "}
-                <span className="text-sm font-medium text-[#4B5563] sm:text-base">/ {passage.words.length}</span>
-              </span>
-            </div>
-          </section>
-          <div className="h-1.5 overflow-hidden rounded-full bg-[#E3E6EB]">
-            <div className="h-1.5 bg-[#C2410C]" style={{ width: `${progress}%` }} />
-          </div>
-          <section
-            ref={passageRef}
-            aria-label="Passage"
-            onCopy={blockClipboard}
-            onCut={blockClipboard}
-            className="h-[200px] overflow-y-auto rounded-2xl border border-[#E3E6EB] bg-white px-4 font-passage text-[17px] leading-[34px] select-none sm:h-[230px] sm:px-8 sm:text-[19px] sm:leading-[38px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {passage.words.map((word, index) => (
-              <span key={`${word}-${index}`}>
-                <span data-w="" className={wordClass(index)}>
-                  {word}
-                </span>{" "}
-              </span>
-            ))}
-          </section>
+          <LiveStats
+            wordCount={passage.words.length}
+            startedAt={startedAt}
+            durationSeconds={durationSeconds}
+            paused={paused}
+            finished={finished}
+            onExpire={expireTest}
+            liveRefs={liveRefs}
+          />
+          <PassageBoard
+            words={passage.words}
+            highlight={highlight}
+            passageRef={passageRef}
+            wordNodesRef={wordNodesRef}
+            onBlockClipboard={blockClipboard}
+          />
           <section className="flex flex-col gap-2">
             <label htmlFor="typing-input" className="text-sm font-semibold">
               Type the passage here
             </label>
             <textarea
               id="typing-input"
-              value={typed}
+              ref={inputRef}
+              defaultValue=""
               disabled={finished || !passageReady || paused}
               spellCheck={false}
               autoComplete="off"
@@ -598,12 +663,6 @@ export function TypingTest({
       {startDialogs()}
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-8 pb-16 sm:gap-7 sm:px-6 sm:py-10 sm:pb-[72px]">
         <div className="flex flex-col gap-2">
-          <p className="text-sm text-[#4B5563]">
-            <Link href="/" className="text-[#4B5563] hover:text-[#111827]">
-              Home
-            </Link>{" "}
-            / Typing
-          </p>
           <h1 className="font-display text-[32px] font-bold sm:text-4xl">Choose your exam body</h1>
           <p className="text-base text-[#4B5563]">
             The test follows the selected exam&apos;s time and how mistakes are counted.
@@ -732,6 +791,146 @@ function pillClass(on: boolean) {
     ? "min-h-11 cursor-pointer rounded-full border border-[#C2410C] bg-[#C2410C] px-4 text-sm font-semibold text-white"
     : "min-h-11 cursor-pointer rounded-full border border-[#D1D5DB] bg-white px-4 text-sm font-semibold text-[#374151]";
 }
+
+const LiveStats = memo(function LiveStats({
+  wordCount,
+  startedAt,
+  durationSeconds,
+  paused,
+  finished,
+  onExpire,
+  liveRefs,
+}: {
+  wordCount: number;
+  startedAt: number | null;
+  durationSeconds: number;
+  paused: boolean;
+  finished: boolean;
+  onExpire: () => void;
+  liveRefs: RefObject<{
+    speed: HTMLSpanElement | null;
+    accuracy: HTMLSpanElement | null;
+    words: HTMLSpanElement | null;
+    progress: HTMLDivElement | null;
+  }>;
+}) {
+  const [remaining, setRemaining] = useState(durationSeconds);
+  const expired = useRef(false);
+  const clockRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    expired.current = false;
+    if (startedAt === null || finished) {
+      if (clockRef.current) clockRef.current.textContent = formatClock(durationSeconds);
+      setRemaining(durationSeconds);
+      return;
+    }
+    if (paused) return;
+    const tick = () => {
+      const left = Math.max(0, durationSeconds - (performance.now() - startedAt) / 1000);
+      if (clockRef.current) clockRef.current.textContent = formatClock(left);
+      if (left <= 0 && !expired.current) {
+        expired.current = true;
+        onExpire();
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, [startedAt, durationSeconds, paused, finished, onExpire]);
+
+  return (
+    <>
+      <section className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <div className="flex flex-col gap-1 rounded-xl bg-[#111827] px-3.5 py-3 text-white sm:px-5 sm:py-4">
+          <span className="text-[12px] text-[#D1D5DB] sm:text-[13px]">Time left</span>
+          <span
+            ref={clockRef}
+            className="font-display text-[26px] leading-none font-bold sm:text-[32px]"
+          >
+            {formatClock(remaining)}
+          </span>
+        </div>
+        <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-3.5 py-3 sm:px-5 sm:py-4">
+          <span className="text-[12px] text-[#4B5563] sm:text-[13px]">Live speed</span>
+          <span className="font-display text-[26px] leading-none font-bold sm:text-[32px]">
+            <span ref={(node) => { liveRefs.current.speed = node; }}>0</span>{" "}
+            <span className="text-sm font-medium text-[#4B5563] sm:text-base">wpm</span>
+          </span>
+        </div>
+        <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-3.5 py-3 sm:px-5 sm:py-4">
+          <span className="text-[12px] text-[#4B5563] sm:text-[13px]">Accuracy</span>
+          <span className="font-display text-[26px] leading-none font-bold sm:text-[32px]">
+            <span ref={(node) => { liveRefs.current.accuracy = node; }}>100.0</span>
+            <span className="text-sm font-medium text-[#4B5563] sm:text-base">%</span>
+          </span>
+        </div>
+        <div className="flex flex-col gap-1 rounded-xl border border-[#E3E6EB] bg-white px-3.5 py-3 sm:px-5 sm:py-4">
+          <span className="text-[12px] text-[#4B5563] sm:text-[13px]">Words typed</span>
+          <span className="font-display text-[26px] leading-none font-bold sm:text-[32px]">
+            <span ref={(node) => { liveRefs.current.words = node; }}>0</span>{" "}
+            <span className="text-sm font-medium text-[#4B5563] sm:text-base">/ {wordCount}</span>
+          </span>
+        </div>
+      </section>
+      <div className="h-1.5 overflow-hidden rounded-full bg-[#E3E6EB]">
+        <div
+          ref={(node) => { liveRefs.current.progress = node; }}
+          className="h-1.5 bg-[#C2410C]"
+          style={{ width: "0%" }}
+        />
+      </div>
+    </>
+  );
+});
+
+const PassageBoard = memo(function PassageBoard({
+  words,
+  highlight,
+  passageRef,
+  wordNodesRef,
+  onBlockClipboard,
+}: {
+  words: string[];
+  highlight: boolean;
+  passageRef: RefObject<HTMLDivElement | null>;
+  wordNodesRef: RefObject<HTMLElement[]>;
+  onBlockClipboard: (event: { preventDefault: () => void }) => void;
+}) {
+  useEffect(() => {
+    const box = passageRef.current;
+    if (!box) return;
+    wordNodesRef.current = Array.from(box.querySelectorAll<HTMLElement>("span[data-w]"));
+    for (const node of wordNodesRef.current) node.className = WORD_PENDING;
+    if (highlight && wordNodesRef.current[0]) {
+      wordNodesRef.current[0].className = WORD_CURRENT;
+    }
+  }, [words, highlight, passageRef, wordNodesRef]);
+
+  const content = useMemo(
+    () =>
+      words.map((word, index) => (
+        <span key={index}>
+          <span data-w="" className={WORD_PENDING}>
+            {word}
+          </span>{" "}
+        </span>
+      )),
+    [words],
+  );
+
+  return (
+    <section
+      ref={passageRef}
+      aria-label="Passage"
+      onCopy={onBlockClipboard}
+      onCut={onBlockClipboard}
+      className="h-[200px] overflow-y-auto rounded-2xl border border-[#E3E6EB] bg-white px-4 font-passage text-[17px] leading-[34px] select-none sm:h-[230px] sm:px-8 sm:text-[19px] sm:leading-[38px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden contain-content"
+    >
+      {content}
+    </section>
+  );
+});
 
 function ResultView({
   result,

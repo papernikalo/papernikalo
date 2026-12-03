@@ -8,10 +8,12 @@ import { SiteLogo } from "@/components/site-logo";
 import type { PublicUser } from "@/lib/auth-config";
 
 const headerLinks = [
-  { href: "/typing", label: "Typing test", shortLabel: "Typing", currentClass: "font-semibold text-[#F97316]" },
-  { href: "/steno", label: "Steno dictation", shortLabel: "Steno", currentClass: "font-semibold text-[#F97316]" },
+  { href: "/typing", label: "Typing", shortLabel: "Typing", currentClass: "font-semibold text-[#F97316]" },
+  { href: "/steno", label: "Steno", shortLabel: "Steno", currentClass: "font-semibold text-[#F97316]" },
   { href: "/tools", label: "Tools", shortLabel: "Tools", currentClass: "font-semibold text-[#F97316]" },
   { href: "/progress", label: "Progress", shortLabel: "Progress", currentClass: "font-semibold text-[#F97316]" },
+  { href: "/ask-ai", label: "Ask AI", shortLabel: "Ask AI", currentClass: "font-semibold text-[#F97316]" },
+
 ] as const;
 
 export function AccountMenu({ initialUser }: { initialUser: PublicUser | null }) {
@@ -73,7 +75,7 @@ export function AccountMenu({ initialUser }: { initialUser: PublicUser | null })
             >
               View account details
             </Link>
-            <Link
+            {/* <Link
               href="/services"
               role="menuitem"
               className="block rounded-lg px-3 py-2 text-sm text-[#111827] hover:bg-[#F3F4F6]"
@@ -88,7 +90,7 @@ export function AccountMenu({ initialUser }: { initialUser: PublicUser | null })
               onClick={() => setOpen(false)}
             >
               Transactions
-            </Link>
+            </Link> */}
             {current.admin ? (
               <Link
                 href="/admin"

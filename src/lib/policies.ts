@@ -3,5 +3,5 @@ export const policyLinks = [
   { href: "/contact", label: "Contact" },
   { href: "/terms", label: "Terms" },
   { href: "/privacy", label: "Privacy" },
-  { href: "/refunds", label: "Cancellation and refunds" },
+  // { href: "/refunds", label: "Cancellation and refunds" },
 ] as const;

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
-import { AccountServices } from "@/components/services-board";
+// import { AccountServices } from "@/components/services-board";
 import { useAuth } from "@/components/auth-provider";
 import type { PublicUser } from "@/lib/auth-config";
 
@@ -121,9 +121,9 @@ function AccountEditor({ user }: { user: PublicUser }) {
             <p className="text-sm text-[#4B5563]">{user.userId}</p>
           </div>
         </div>
-        <div className="mt-6">
+        {/* <div className="mt-6">
           <AccountServices />
-        </div>
+        </div> */}
         <div className="mt-8 grid gap-4 sm:grid-cols-2">
           <label className="grid gap-1.5 text-sm font-semibold">
             Name
