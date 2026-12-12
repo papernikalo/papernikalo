@@ -23,6 +23,46 @@ const WORD_CATEGORIES = [400, 840] as const;
 const speeds = [60, 80, 100, 120];
 const MIN_SPEED = 40;
 const MAX_SPEED = 200;
+const WORDS_PER_CHUNK = 8;
+
+type SpeechChunk = { start: number; end: number; text: string };
+
+function speechChunks(text: string, from: number): SpeechChunk[] {
+  const rest = text.slice(from);
+  const chunks: SpeechChunk[] = [];
+  const pattern = /\S+/g;
+  let match: RegExpExecArray | null;
+  let words = 0;
+  let chunkStart = 0;
+  let lastEnd = 0;
+  while ((match = pattern.exec(rest))) {
+    words += 1;
+    lastEnd = match.index + match[0].length;
+    if (words < WORDS_PER_CHUNK) continue;
+    const slice = rest.slice(chunkStart, lastEnd).trim();
+    if (slice) chunks.push({ start: from + chunkStart, end: from + lastEnd, text: slice });
+    chunkStart = lastEnd;
+    words = 0;
+  }
+  const tail = rest.slice(chunkStart).trim();
+  if (tail) chunks.push({ start: from + chunkStart, end: from + rest.length, text: tail });
+  return chunks;
+}
+
+function pickVoice(prefix: string) {
+  const synth = window.speechSynthesis;
+  if (!synth) return null;
+  const wanted = prefix.toLowerCase();
+  const matches = synth
+    .getVoices()
+    .filter((voice) => voice.lang.toLowerCase().replace(/_/g, "-").startsWith(wanted));
+  return (
+    matches.find((voice) => /[-_]in\b/i.test(voice.lang)) ||
+    matches.find((voice) => voice.localService) ||
+    matches[0] ||
+    null
+  );
+}
 
 export function StenoExam() {
   const catalog = usePracticeCatalog();
@@ -84,11 +124,18 @@ export function StenoPractice({
   const [lengthFilter, setLengthFilter] = useState<number | "unattempted">(400);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [speedOpen, setSpeedOpen] = useState(false);
+  const [speechNote, setSpeechNote] = useState("");
   const [typeTick, setTypeTick] = useState(0);
   const [practicePulse, setPracticePulse] = useState(false);
   const [lastAttempts, setLastAttempts] = useState<Record<string, StenoAttemptRow>>({});
   const playToken = useRef(0);
   const spokenRef = useRef(0);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const queueRef = useRef<SpeechChunk[]>([]);
+  const chunkRef = useRef<{ start: number; end: number; began: number; words: number } | null>(null);
+  const chunkIndexRef = useRef(0);
+  const rateRef = useRef(speed);
+  const continueRef = useRef<(index: number) => void>(() => {});
   const typeStarted = useRef<number | null>(null);
   const typeEndsAt = useRef<number | null>(null);
   const practiceListRef = useRef<HTMLElement>(null);
@@ -139,8 +186,40 @@ export function StenoPractice({
   }, [mode]);
 
   useEffect(() => {
-    return () => window.speechSynthesis?.cancel();
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    synth.getVoices();
+    const loadVoices = () => synth.getVoices();
+    synth.addEventListener("voiceschanged", loadVoices);
+    return () => {
+      synth.removeEventListener("voiceschanged", loadVoices);
+      synth.cancel();
+      utteranceRef.current = null;
+    };
   }, []);
+
+  useEffect(() => {
+    if (!playing) return;
+    const id = window.setInterval(() => {
+      const chunk = chunkRef.current;
+      if (!chunk || chunk.words <= 0) return;
+      const duration = (chunk.words / Math.max(speed, 1)) * 60 * 1000;
+      const elapsed = performance.now() - chunk.began;
+      const fraction = Math.min(1, elapsed / Math.max(duration, 1));
+      const estimate = Math.min(chunk.end, Math.round(chunk.start + (chunk.end - chunk.start) * fraction));
+      if (estimate > spokenRef.current) {
+        spokenRef.current = estimate;
+        setSpoken(estimate);
+      }
+      const synth = window.speechSynthesis;
+      if (fraction < 1 || !synth || synth.speaking || synth.pending) return;
+      if (elapsed < duration + 500) return;
+      const next = chunkIndexRef.current + 1;
+      chunkRef.current = null;
+      continueRef.current(next);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [playing, speed]);
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
@@ -192,10 +271,14 @@ export function StenoPractice({
 
   function stopSpeech() {
     playToken.current += 1;
+    chunkRef.current = null;
+    queueRef.current = [];
+    utteranceRef.current = null;
     window.speechSynthesis?.cancel();
     spokenRef.current = 0;
     setPlaying(false);
     setSpoken(0);
+    setSpeechNote("");
   }
 
   function selectDictation(id: string) {
@@ -209,58 +292,124 @@ export function StenoPractice({
     setSpeedOpen(false);
   }
 
-  function speakFrom(charIndex: number, rateSpeed = speed) {
+  function finishSpeech(token: number) {
+    if (playToken.current !== token) return;
+    chunkRef.current = null;
+    spokenRef.current = script.length;
+    setSpoken(script.length);
+    setPlaying(false);
+    setPlayed(true);
+    if (isTest) setStep("type");
+  }
+
+  function speakChunk(index: number, token: number, rateSpeed: number) {
     const synth = window.speechSynthesis;
-    if (!synth || !script) return;
-    const token = ++playToken.current;
-    synth.cancel();
-    const start = Math.max(0, Math.min(script.length, charIndex));
-    spokenRef.current = start;
-    setSpoken(start);
-    if (start >= script.length) {
-      setPlaying(false);
-      setPlayed(true);
-      if (isTest) setStep("type");
+    const chunk = queueRef.current[index];
+    if (!synth || playToken.current !== token || !chunk) {
+      if (playToken.current === token) finishSpeech(token);
       return;
     }
-    const utterance = new SpeechSynthesisUtterance(script.slice(start));
+    const utterance = new SpeechSynthesisUtterance(chunk.text);
+    utteranceRef.current = utterance;
+    chunkIndexRef.current = index;
     utterance.lang = language === "Hindi" ? "hi-IN" : "en-IN";
-    utterance.rate = Math.min(2, Math.max(0.4, rateSpeed / 100));
-    utterance.onboundary = (event) => {
+    utterance.rate = Math.min(1.4, Math.max(0.6, rateSpeed / 100));
+    utterance.pitch = 1;
+    utterance.volume = 1;
+    const voice = pickVoice(language === "Hindi" ? "hi" : "en");
+    if (voice) utterance.voice = voice;
+    const words = Math.max(1, wordsOf(chunk.text).length);
+    chunkRef.current = { start: chunk.start, end: chunk.end, began: performance.now(), words };
+    utterance.onstart = () => {
       if (playToken.current !== token) return;
-      if (event.name && event.name !== "word") return;
-      const chars = start + (event.charIndex || 0) + (event.charLength || 0);
-      spokenRef.current = Math.min(script.length, chars);
-      setSpoken(spokenRef.current);
+      chunkRef.current = { start: chunk.start, end: chunk.end, began: performance.now(), words };
+      setSpeechNote("");
     };
     utterance.onend = () => {
-      if (playToken.current !== token) return;
-      spokenRef.current = script.length;
-      setSpoken(script.length);
-      setPlaying(false);
-      setPlayed(true);
-      if (isTest) setStep("type");
+      if (playToken.current !== token || utteranceRef.current !== utterance) return;
+      spokenRef.current = chunk.end;
+      setSpoken(chunk.end);
+      speakChunk(index + 1, token, rateSpeed);
     };
-    setPlaying(true);
+    utterance.onerror = (event) => {
+      if (playToken.current !== token) return;
+      if (event.error === "interrupted" || event.error === "canceled") return;
+      chunkRef.current = null;
+      setPlaying(false);
+      setSpeechNote(
+        language === "Hindi"
+          ? "No sound. Unmute the phone, or install a Hindi voice in system settings, then tap play again."
+          : "No sound. Unmute the phone and tap play again.",
+      );
+    };
     synth.speak(utterance);
+    if (synth.paused) synth.resume();
+  }
+
+  function speakFrom(charIndex: number, rateSpeed = speed) {
+    const synth = window.speechSynthesis;
+    if (!synth || !script) {
+      setSpeechNote("This browser cannot play dictation audio. Open the page in Chrome or Safari.");
+      setPlaying(false);
+      return;
+    }
+    synth.getVoices();
+    rateRef.current = rateSpeed;
+    const token = ++playToken.current;
+    const start = Math.max(0, Math.min(script.length, charIndex));
+    const chunks = speechChunks(script, start);
+    queueRef.current = chunks;
+    spokenRef.current = start;
+    setSpoken(start);
+    setSpeechNote("");
+    if (!chunks.length) {
+      finishSpeech(token);
+      return;
+    }
+    const needsReset = synth.speaking || synth.pending;
+    if (needsReset) synth.cancel();
+    setPlaying(true);
+    const startChunk = () => {
+      if (playToken.current !== token) return;
+      speakChunk(0, token, rateSpeed);
+    };
+    if (needsReset) window.setTimeout(startChunk, 60);
+    else startChunk();
+    window.setTimeout(() => {
+      if (playToken.current !== token) return;
+      if (synth.speaking || synth.pending) return;
+      synth.cancel();
+      speakChunk(0, token, rateSpeed);
+      window.setTimeout(() => {
+        if (playToken.current !== token) return;
+        if (synth.speaking || synth.pending) return;
+        chunkRef.current = null;
+        setPlaying(false);
+        setSpeechNote("No sound started. Turn off silent mode, raise the volume, and tap play again.");
+      }, 500);
+    }, 350);
   }
 
   function togglePlay() {
     const synth = window.speechSynthesis;
-    if (!synth) return;
-    if (isTest && played && !playing) return;
-    if (playing) {
-      synth.pause();
-      setPlaying(false);
+    if (!synth) {
+      setSpeechNote("This browser cannot play dictation audio. Open the page in Chrome or Safari.");
       return;
     }
-    if (synth.paused && synth.speaking) {
-      synth.resume();
-      setPlaying(true);
+    if (isTest && played && !playing) return;
+    if (playing) {
+      playToken.current += 1;
+      chunkRef.current = null;
+      synth.cancel();
+      setPlaying(false);
       return;
     }
     speakFrom(spokenRef.current > 0 && spokenRef.current < script.length ? spokenRef.current : 0);
   }
+
+  continueRef.current = (index) => {
+    speakChunk(index, playToken.current, rateRef.current);
+  };
 
   function rewindTen() {
     if (isTest || spokenRef.current === 0) return;
@@ -915,10 +1064,12 @@ export function StenoPractice({
                   ) : null}
                 </div>
               </div>
-              <p className="text-center text-[13px] text-[#6B7280]">
-                {isTest
-                  ? "Exam mode: the audio plays once. Pause, rewind and speed change stay off."
-                  : "Practice mode: pause, rewind and speed change are allowed. In Exam mode the audio plays once."}
+              <p className={speechNote ? "text-center text-[13px] font-medium text-[#9A3412]" : "text-center text-[13px] text-[#6B7280]"}>
+                {speechNote
+                  ? speechNote
+                  : isTest
+                    ? "Exam mode: the audio plays once. Pause, rewind and speed change stay off. If the phone is on silent, no sound will play."
+                    : "Practice mode: pause, rewind and speed change are allowed. If the phone is on silent, no sound will play."}
               </p>
             </section>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -1139,14 +1290,25 @@ function topicTone(topic: string) {
   return "text-[#4B5563]";
 }
 
+let drillUtterances: SpeechSynthesisUtterance[] = [];
+
 function speakWords(words: string[], language: "English" | "Hindi") {
   const synth = window.speechSynthesis;
   if (!synth || words.length === 0) return;
+  synth.getVoices();
   synth.cancel();
-  const utterance = new SpeechSynthesisUtterance(words.join(". "));
-  utterance.lang = language === "Hindi" ? "hi-IN" : "en-IN";
-  utterance.rate = 0.9;
-  synth.speak(utterance);
+  const voice = pickVoice(language === "Hindi" ? "hi" : "en");
+  drillUtterances = speechChunks(words.join(". "), 0).map((chunk) => {
+    const utterance = new SpeechSynthesisUtterance(chunk.text);
+    utterance.lang = language === "Hindi" ? "hi-IN" : "en-IN";
+    utterance.rate = 0.9;
+    utterance.volume = 1;
+    if (voice) utterance.voice = voice;
+    return utterance;
+  });
+  window.setTimeout(() => {
+    for (const utterance of drillUtterances) synth.speak(utterance);
+  }, 60);
 }
 
 function attemptErrorPercent(attempt: Pick<StenoAttemptRow, "mistakes" | "words" | "accuracy">) {
