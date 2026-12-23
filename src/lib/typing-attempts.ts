@@ -25,6 +25,8 @@ function toRow(attempt: StoredAttempt): TypingAttemptRow {
     characters: attempt.characters,
     keystrokes: attempt.keystrokes,
     backspace: attempt.backspace,
+    // Attempts saved before exam rules existed were marked on the 10 minute test only.
+    exam: attempt.exam ?? attempt.durationSeconds === 600,
     pass: attempt.pass,
     createdAt: attempt.createdAt.toISOString(),
   };

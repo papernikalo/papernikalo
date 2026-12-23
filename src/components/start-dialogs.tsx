@@ -7,10 +7,12 @@ export function SignInModal({
   open,
   onClose,
   onSignedIn,
+  onSkip,
 }: {
   open: boolean;
   onClose: () => void;
   onSignedIn: () => void;
+  onSkip?: () => void;
 }) {
   const [mode, setMode] = useState<"in" | "up">("in");
 
@@ -44,10 +46,12 @@ export function SignInModal({
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <h2 id="sign-in-modal-title" className="font-display text-2xl font-bold text-[#111827]">
-              {mode === "in" ? "Sign in to submit" : "Create an account"}
+              {mode === "in" ? (onSkip ? "Sign in to save" : "Sign in to submit") : "Create an account"}
             </h2>
             <p className="mt-1 text-sm leading-relaxed text-[#4B5563]">
-              Sign in to submit this test and save it on your account.
+              {onSkip
+                ? "Save this test on your account, or see your result without saving it."
+                : "Sign in to submit this test and save it on your account."}
             </p>
           </div>
           <button
@@ -63,6 +67,15 @@ export function SignInModal({
         ) : (
           <SignUpForm onSignedIn={onSignedIn} onSignIn={() => setMode("in")} />
         )}
+        {onSkip ? (
+          <button
+            type="button"
+            onClick={onSkip}
+            className="mt-3 min-h-11 w-full rounded-[10px] border border-[#D1D5DB] bg-white px-4 font-semibold text-[#111827]"
+          >
+            See result without saving
+          </button>
+        ) : null}
       </div>
     </div>
   );

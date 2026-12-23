@@ -77,6 +77,7 @@ const selectStyles: StylesConfig<AppSelectOption, false> = {
 
 export function AppSelect({
   label,
+  labelClass = "text-xs font-semibold tracking-wider text-[#4B5563] uppercase",
   value,
   options,
   onChange,
@@ -85,6 +86,7 @@ export function AppSelect({
   placeholder = "Choose",
 }: {
   label?: string;
+  labelClass?: string;
   value: string;
   options: AppSelectOption[];
   onChange: (value: string) => void;
@@ -119,7 +121,7 @@ export function AppSelect({
     <div className="grid min-w-0 gap-1">
       <label
         htmlFor={inputId}
-        className="text-xs font-semibold tracking-wider text-[#4B5563] uppercase"
+        className={labelClass}
       >
         {label}
       </label>

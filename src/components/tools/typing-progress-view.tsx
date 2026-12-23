@@ -7,7 +7,7 @@ import {
   type TypingAttemptRow,
 } from "@/lib/typing-progress";
 import type { StenoAttemptRow } from "@/lib/steno-progress";
-import { TARGET_WPM, formatClock } from "@/lib/typing-score";
+import { formatClock } from "@/lib/typing-score";
 
 type Panel = "typing" | "steno";
 
@@ -56,12 +56,10 @@ export function TypingProgress() {
   const gap = !summary
     ? ""
     : summary.examPasses > 0
-      ? `You have cleared the 10 minute test ${summary.examPasses} ${summary.examPasses === 1 ? "time" : "times"}.`
-      : summary.examBestGross === null
-        ? "The 40 wpm line is for the 10 minute test. Shorter attempts are practice."
-        : summary.examBestGross < TARGET_WPM
-          ? `${Math.ceil(TARGET_WPM - summary.examBestGross)} wpm still to reach 40 on a 10 minute attempt.`
-          : "Your best 10 minute gross has reached 40 wpm. A pass also needs mistakes at or under 3%.";
+      ? `You have passed ${summary.examPasses} of ${summary.examCount} exam ${summary.examCount === 1 ? "test" : "tests"}.`
+      : summary.examCount
+        ? "No exam pass yet. Open an attempt to see its speed and mistakes."
+        : "Choose Exam mode to get a pass or fail result. Practice attempts are not marked.";
 
   function choose(next: Panel) {
     setPanel(next);
@@ -98,8 +96,8 @@ export function TypingProgress() {
                 <Stat label="Last 5 average" value={`${summary.recentAverage.toFixed(1)} wpm`} />
                 <Stat
                   label="Passed"
-                  value={`${summary.passes} of ${summary.count}`}
-                  tone={summary.passes ? "accent" : undefined}
+                  value={`${summary.examPasses} of ${summary.examCount}`}
+                  tone={summary.examPasses ? "accent" : undefined}
                 />
               </div>
               <p className="text-sm text-[#4B5563]">
@@ -112,14 +110,14 @@ export function TypingProgress() {
           ) : null}
           {!loading && !summary && !note ? (
             <EmptyState
-              text="Finish a signed-in typing test to see your best speed, how the last attempt compares, and whether you have cleared 40 wpm with 3% mistakes."
+              text="Finish a signed-in typing test to see your best speed, how the last attempt compares, and whether you passed."
               href="/typing"
               label="Open typing"
             />
           ) : null}
           {attempts.map((attempt, index) => {
             const id = `typing-${attempt.createdAt}-${index}`;
-            const exam = attempt.durationSeconds === 600;
+            const exam = attempt.exam;
             return (
               <AttemptCard
                 key={id}
@@ -325,7 +323,7 @@ function StenoSummary({ attempts }: { attempts: StenoAttemptRow[] }) {
 }
 
 function ResultBadge({ attempt }: { attempt: TypingAttemptRow }) {
-  const exam = attempt.durationSeconds === 600;
+  const exam = attempt.exam;
   const label = exam ? (attempt.pass ? "Pass" : "Fail") : "Practice";
   const tone = !exam
     ? "bg-[#FFF7F2] text-[#C2410C]"

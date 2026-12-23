@@ -16,13 +16,12 @@ import { LeaveGuard } from "@/components/leave-guard";
 import { ConfirmStartDialog, SignInModal } from "@/components/start-dialogs";
 import { useTestChrome } from "@/components/test-chrome";
 import { typingWordsPerMinute } from "@/lib/content-fields";
-import { examBodies, type ExamChoice } from "@/lib/exam-bodies";
+import { categories, examBodies, sourcesChecked, type Category, type ExamChoice } from "@/lib/exam-bodies";
 import { usePracticeCatalog, usePracticeReady } from "@/lib/practice-catalog";
 import type { TypingPassage } from "@/lib/typing-passages";
 import { clearLocalDraft, writeLocalDraft } from "@/lib/local-draft";
 import { parseTypingAttempt } from "@/lib/typing-progress";
 import {
-  MISTAKE_LIMIT,
   formatClock,
   scoreAttempt,
   wordsOf,
@@ -35,16 +34,18 @@ const WORD_OK = "text-[#166534]";
 const WORD_BAD = "bg-[#FEF2F2] text-[#B91C1C] underline decoration-2 underline-offset-4";
 const WORD_CURRENT = "rounded bg-[#FFE4D6] px-[3px] text-[#111827]";
 
-const durationChoices = [
-  { value: "300", label: "5 min" },
-  { value: "600", label: "10 min" },
-  { value: "900", label: "15 min" },
-];
+const practiceMinuteChoices = [5, 10, 15];
+const customLimitChoices = [3, 5, 7, 10];
+const modes = [
+  { value: "exam", label: "Exam" },
+  { value: "practice", label: "Practice" },
+] as const;
 
 const TYPING_DRAFT_KEY = "papernikalo-typing-draft";
 
-function passageFits(item: TypingPassage, examId: string) {
+function passageFits(item: TypingPassage, examId: string, language: string) {
   if (item.examId && item.examId !== examId) return false;
+  if (item.language && item.language !== language) return false;
   return true;
 }
 
@@ -68,17 +69,40 @@ export function TypingTest({
   exams?: readonly ExamChoice[];
 }) {
   const [phase, setPhase] = useState<"setup" | "test" | "result">("setup");
-  const [examId, setExamId] = useState("dhc");
-  const [language, setLanguage] = useState("English");
+  const [examId, setExamId] = useState("ssc-cgl");
+  const [mode, setMode] = useState<"exam" | "practice">("exam");
+  const [postIndex, setPostIndex] = useState(0);
+  const [languageChoice, setLanguageChoice] = useState("English");
+  const [category, setCategory] = useState<Category>("UR");
+  const [practiceMinutes, setPracticeMinutes] = useState(15);
+  const [customLimit, setCustomLimit] = useState(5);
   const [passageChoice, setPassageChoice] = useState("random");
   const [passageId, setPassageId] = useState("0");
-  const [duration, setDuration] = useState("600");
-  const [allowBackspace, setAllowBackspace] = useState(true);
-  const [highlight, setHighlight] = useState(false);
+  const [backspaceChoice, setBackspaceChoice] = useState(true);
+  const [highlightChoice, setHighlightChoice] = useState(false);
   const [paused, setPaused] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [finished, setFinished] = useState(false);
   const [result, setResult] = useState<TypingScore | null>(null);
+  const exam = useMemo(() => exams.find((item) => item.id === examId) ?? examBodies[0], [exams, examId]);
+  const post = useMemo(() => exam.tests?.[postIndex], [exam, postIndex]);
+  const practice = !post || mode === "practice";
+  const languages = useMemo(() => (post?.langs ?? exam.langs).split(" · "), [exam, post]);
+  const language = languages.includes(languageChoice) ? languageChoice : languages[0];
+  const minutes = practice ? practiceMinutes : post.minutes;
+  const duration = String(minutes * 60);
+  const allowBackspace = practice ? backspaceChoice : exam.backspace !== false;
+  const highlight = practice && highlightChoice;
+  const wpm = (language === "Hindi" ? post?.hindiWpm : undefined) ?? post?.wpm ?? 0;
+  const limit = !post
+    ? customLimit
+    : typeof post.limit === "object"
+      ? post.limit[category]
+      : post.limit;
+  const cutsOver = post?.cutsOver;
+  const speedLabel = post ? (post.speed ?? `${wpm} wpm`) : "";
+  // Without a known mistake rule there is nothing to pass or fail against.
+  const marked = !practice && (limit !== undefined || cutsOver !== undefined);
   const keystrokes = useRef(0);
   const settled = useRef(false);
   const typedRef = useRef("");
@@ -109,19 +133,18 @@ export function TypingTest({
   const passageChoices = [
     { value: "random", label: "Random passage" },
     ...passages.flatMap((item, index) =>
-      passageFits(item, examId)
+      passageFits(item, examId, language)
         ? [{ value: String(index), label: item.title }]
         : [],
     ),
   ];
-  const exam = exams.find((item) => item.id === examId) ?? examBodies[2];
   useTestChrome(phase === "test");
 
   useEffect(() => {
     if (passageChoice === "random") return;
     const item = passages[Number(passageChoice)];
-    if (!item || !passageFits(item, examId)) setPassageChoice("random");
-  }, [examId, passageChoice, passages]);
+    if (!item || !passageFits(item, examId, language)) setPassageChoice("random");
+  }, [examId, language, passageChoice, passages]);
 
   useEffect(() => {
     if (phase !== "test") {
@@ -145,10 +168,10 @@ export function TypingTest({
   }, [phase, passageId, examId, language, duration, allowBackspace]);
 
   const passage = useMemo(() => {
-    const fitting = passages.filter((item) => passageFits(item, examId));
+    const fitting = passages.filter((item) => passageFits(item, examId, language));
     const start = passages[Number(passageId)];
     const ordered =
-      start && passageFits(start, examId)
+      start && passageFits(start, examId, language)
         ? [start, ...fitting.filter((item) => item !== start)]
         : fitting;
     const source = ordered.length ? ordered : passages;
@@ -162,7 +185,7 @@ export function TypingTest({
       title: source[0]?.title ?? "Passage",
       words: words.length > budget ? words.slice(0, budget) : words,
     };
-  }, [examId, passageId, passages, duration]);
+  }, [examId, language, passageId, passages, duration]);
 
   const reset = useCallback(() => {
     if (typedPaint.current) {
@@ -217,6 +240,7 @@ export function TypingTest({
       reference: passage.words,
       seconds,
       keystrokes: keystrokes.current,
+      rules: { wpm, limit, cutsOver },
     });
     setFinished(true);
     setPaused(false);
@@ -241,6 +265,7 @@ export function TypingTest({
       characters: score.chars,
       keystrokes: score.keystrokes,
       backspace: allowBackspace,
+      exam: marked,
       pass: score.pass,
     });
     if (!attempt || !(options?.save ?? signedIn)) return;
@@ -259,7 +284,7 @@ export function TypingTest({
         setSaveNote("Saved on your account.");
       })
       .catch(() => setSaveNote("This attempt could not be saved on your account."));
-  }, [finished, durationSeconds, passage.words, passageId, passages, allowBackspace, signedIn]);
+  }, [finished, durationSeconds, passage.words, passageId, passages, allowBackspace, signedIn, wpm, limit, cutsOver, marked]);
 
   const finishRef = useRef(finish);
   useEffect(() => {
@@ -404,33 +429,32 @@ export function TypingTest({
     });
   }
 
-  const durationLabel =
-    durationChoices.find((item) => item.value === duration)?.label ??
-    `${Math.max(1, Math.round(Number(duration) / 60))} min`;
+  const durationLabel = `${minutes} min`;
+
+  function chooseExam(item: ExamChoice) {
+    setExamId(item.id);
+    setMode("exam");
+    setPostIndex(0);
+    setPracticeMinutes(item.tests?.[0].minutes ?? 10);
+  }
 
   function choosePassage(value: string) {
     setPassageChoice(value);
     if (value === "random") return;
     setPassageId(value);
-    const item = passages[Number(value)];
-    if (item?.language) setLanguage(item.language);
   }
 
   function begin() {
     const pool = passages
       .map((item, index) => ({ item, index }))
-      .filter(({ item }) => passageFits(item, examId));
+      .filter(({ item }) => passageFits(item, examId, language));
     if (!passagesReady || pool.length === 0) return;
-    let nextId = passageChoice;
     const chosen = pool.find(({ index }) => String(index) === passageChoice);
     if (!chosen) {
       const pick = pool[Math.floor(Math.random() * pool.length)];
-      nextId = String(pick.index);
-      setPassageId(nextId);
+      setPassageId(String(pick.index));
       setPassageChoice("random");
     }
-    const savedLanguage = passages[Number(nextId)]?.language;
-    if (savedLanguage) setLanguage(savedLanguage);
     reset();
     setStartedAt(performance.now());
     setPhase("test");
@@ -485,6 +509,13 @@ export function TypingTest({
             pausedForSignIn.current = false;
             setGate("closed");
             finish({ ...pending, save: true });
+          }}
+          onSkip={() => {
+            const pending = pendingFinish.current ?? {};
+            pendingFinish.current = null;
+            pausedForSignIn.current = false;
+            setGate("closed");
+            finish({ ...pending, save: false });
           }}
         />
         <ConfirmStartDialog
@@ -559,7 +590,8 @@ export function TypingTest({
         examName={exam.name}
         language={language}
         durationLabel={durationLabel}
-        examTimed={durationSeconds === 600}
+        marked={marked}
+        target={speedLabel}
         saveNote={saveNote}
         signedIn={signedIn}
         onRetry={requestStart}
@@ -658,138 +690,273 @@ export function TypingTest({
     );
   }
 
+  const canStart = passagesReady && passageChoices.length > 1;
+  const rules = [
+    { label: "Time", value: `${minutes} minutes` },
+    ...(speedLabel ? [{ label: "Speed", value: speedLabel }] : []),
+    { label: "Mistakes", value: post?.mistakes ?? `${limit}% or fewer` },
+    ...(practice
+      ? []
+      : [
+          {
+            label: "Backspace",
+            value:
+              exam.backspace === undefined
+                ? "Allowed here, check your notice"
+                : exam.backspace
+                  ? "Allowed"
+                  : "Not allowed",
+          },
+        ]),
+  ];
+
   return (
-    <div className="bg-[#F6F7F9] text-[#111827]">
+    <div className="bg-[#F5F6F8] text-[#111827]">
       {startDialogs()}
-      <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-8 pb-16 sm:gap-7 sm:px-6 sm:py-10 sm:pb-[72px]">
-        <div className="flex flex-col gap-2">
-          <h1 className="font-display text-[32px] font-bold sm:text-4xl">Choose your exam body</h1>
-          <p className="text-base text-[#4B5563]">
-            The test follows the selected exam&apos;s time and how mistakes are counted.
-          </p>
-        </div>
-        <div className="flex flex-col items-stretch gap-5 sm:flex-wrap sm:items-start sm:gap-7 lg:flex-row">
-          <section className="grid min-w-0 w-full flex-[999_1_560px] grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4">
+      {/* Page, card and text sizes match the steno setup screen. */}
+      <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-6 sm:gap-6 sm:px-6 sm:py-8 lg:flex-row lg:items-start lg:gap-8">
+        <div className="flex min-w-0 flex-1 flex-col gap-5">
+          <div>
+            <h1 className="mt-1.5 font-display text-[32px] font-bold sm:text-4xl">Choose your exam</h1>
+            <p className="mt-1.5 text-[15px] text-[#4B5563]">We set the time, speed and mistake limit to match it.</p>
+          </div>
+          <section aria-label="Exams" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {exams.map((item) => {
               const selected = item.id === examId;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setExamId(item.id)}
+                  aria-pressed={selected}
+                  onClick={() => chooseExam(item)}
                   className={
                     selected
-                      ? "flex min-h-[132px] cursor-pointer flex-col gap-2 rounded-[14px] border-2 border-[#C2410C] bg-[#FFF7F2] p-5 text-left"
-                      : "flex min-h-[132px] cursor-pointer flex-col gap-2 rounded-[14px] border-2 border-[#E3E6EB] bg-white p-5 text-left"
+                      ? "flex cursor-pointer flex-col items-start gap-3 rounded-[14px] border-2 border-[#C2410C] bg-white p-[17px] text-left shadow-[0_0_0_4px_#FDE7DB]"
+                      : "flex cursor-pointer flex-col items-start gap-3 rounded-[14px] border border-[#E5E7EB] bg-white p-[18px] text-left"
                   }
                 >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="font-display text-[19px] font-semibold">{item.name}</span>
+                  <span className="flex w-full items-center justify-between gap-2">
+                    <span className="text-xs font-semibold tracking-[0.04em] text-[#4B5563] uppercase">{item.langs}</span>
                     {selected ? (
-                      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C2410C" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="12" r="10" />
-                        <path d="m8 12 3 3 5-6" />
-                      </svg>
+                      <span className="-my-0.5 rounded-full bg-[#C2410C] px-2 py-0.5 text-xs font-medium text-white">Selected</span>
                     ) : null}
                   </span>
-                  <span className="text-sm leading-normal text-[#4B5563]">{item.posts}</span>
-                  <span className="text-[13px] font-medium text-[#374151]">{item.langs}</span>
+                  <span className="min-h-[47px]">
+                    <span className="block font-display text-lg leading-snug font-semibold">{item.name}</span>
+                    <span className="block text-[13px] text-[#4B5563]">{item.posts}</span>
+                  </span>
+                  <span className="text-[13px] font-semibold">{item.facts ?? "Set your own time and rules"}</span>
                 </button>
               );
             })}
           </section>
-          <aside className="flex w-full flex-[1_1_320px] flex-col gap-5 rounded-2xl border border-[#E3E6EB] bg-white p-4 sm:gap-[22px] sm:p-6 lg:max-w-md">
-            <div className="flex flex-col gap-1">
-              <span className="text-[13px] font-semibold tracking-[0.06em] text-[#4B5563] uppercase">
-                Test setup
-              </span>
-              <span className="font-display text-[22px] font-semibold">{exam.name}</span>
-            </div>
-            {/* Language stays with the passage. The test does not ask for it.
-            <div className="flex flex-col gap-2.5">
-              <span className="text-sm font-semibold">Language</span>
-              <div className="flex gap-2">
-                {["English", "Hindi"].map((item) => (
-                  <button key={item} type="button" onClick={() => setLanguage(item)} className={pillClass(item === language)}>
-                    {item}
-                  </button>
-                ))}
-              </div>
-            </div>
-            */}
-            <div className="flex flex-col gap-2.5">
-              <span className="text-sm font-semibold">Duration</span>
-              <div className="flex gap-2">
-                {durationChoices.map((item) => (
+        </div>
+
+        <section
+          aria-label="Test setup"
+          className="flex w-full shrink-0 flex-col gap-5 rounded-2xl border border-[#E5E7EB] bg-white px-6 pt-6 pb-3 lg:w-[340px]"
+        >
+          <div>
+            <p className="text-xs tracking-[0.06em] text-[#6B7280] uppercase">Test setup</p>
+            <h2 className="mt-1.5 font-display text-[22px] leading-tight font-semibold">{exam.name}</h2>
+          </div>
+
+          {post ? (
+            <div>
+              <div role="group" aria-label="Mode" className="grid grid-cols-2 gap-1 rounded-[14px] bg-[#ECEFF5] p-1">
+                {modes.map((item) => (
                   <button
                     key={item.value}
                     type="button"
-                    onClick={() => setDuration(item.value)}
-                    className={pillClass(item.value === duration)}
+                    aria-pressed={mode === item.value}
+                    onClick={() => {
+                      setMode(item.value);
+                      setPracticeMinutes(post.minutes);
+                    }}
+                    className={`min-h-11 rounded-[10px] text-sm font-semibold ${
+                      mode === item.value ? "bg-white text-[#9A3412]" : "text-[#334155]"
+                    }`}
                   >
                     {item.label}
                   </button>
                 ))}
               </div>
+              <p className="mt-2 text-[13px] text-[#475569]">
+                {practice
+                  ? "Change the time and settings as you like."
+                  : "Time and settings are locked to the real rules."}
+              </p>
             </div>
-            <div className="flex flex-col gap-2.5">
-              <span className="text-sm font-semibold">Passage</span>
-              <AppSelect
-                value={passageChoice}
-                options={passageChoices}
-                onChange={choosePassage}
-                searchable
-                placeholder="Choose a passage"
-              />
-              {!passagesReady ? (
-                <span className="text-[13px] text-[#4B5563]">Loading passages…</span>
-              ) : passageChoices.length < 2 ? (
-                <span className="text-[13px] text-[#4B5563]">No passages for this exam yet.</span>
-              ) : null}
-            </div>
-            <div className="flex flex-col gap-3 text-[15px]">
-              <label className="flex items-center gap-2.5">
+          ) : null}
+
+          {exam.tests && exam.tests.length > 1 ? (
+            <ChoiceChips
+              label="Post"
+              options={exam.tests.map((item, index) => ({ value: index, label: item.label }))}
+              value={postIndex}
+              onChange={(index) => {
+                setPostIndex(index);
+                setPracticeMinutes(exam.tests?.[index].minutes ?? 10);
+              }}
+            />
+          ) : null}
+          {languages.length > 1 ? (
+            <ChoiceChips
+              label="Language"
+              options={languages.map((item) => ({ value: item, label: item }))}
+              value={language}
+              onChange={setLanguageChoice}
+            />
+          ) : null}
+          {typeof post?.limit === "object" ? (
+            <ChoiceChips
+              label="Category"
+              options={categories.map((item) => ({ value: item, label: item }))}
+              value={category}
+              onChange={setCategory}
+            />
+          ) : null}
+          {practice ? (
+            <ChoiceChips
+              label="Duration"
+              options={practiceMinuteChoices.map((item) => ({ value: item, label: `${item} min` }))}
+              value={practiceMinutes}
+              onChange={setPracticeMinutes}
+            />
+          ) : null}
+          {!post ? (
+            <ChoiceChips
+              label="Mistakes allowed"
+              options={customLimitChoices.map((item) => ({ value: item, label: `${item}%` }))}
+              value={customLimit}
+              onChange={setCustomLimit}
+            />
+          ) : null}
+
+          <div className="flex flex-col gap-2">
+            <AppSelect
+              label="Passage"
+              labelClass="mb-1 text-sm font-semibold"
+              value={passageChoice}
+              options={passageChoices}
+              onChange={choosePassage}
+              searchable
+              placeholder="Choose a passage"
+            />
+            {!passagesReady ? (
+              <span className="text-[13px] text-[#475569]">Loading passages…</span>
+            ) : !canStart ? (
+              <span className="text-[13px] text-[#475569]">No {language} passages for this exam yet.</span>
+            ) : null}
+          </div>
+
+          {practice ? (
+            <div className="flex flex-col">
+              <label className="flex min-h-11 items-center gap-3 text-sm">
                 <input
                   type="checkbox"
-                  checked={allowBackspace}
-                  onChange={(event) => setAllowBackspace(event.target.checked)}
-                  className="h-[18px] w-[18px] accent-[#C2410C]"
+                  checked={backspaceChoice}
+                  onChange={(event) => setBackspaceChoice(event.target.checked)}
+                  className="h-[22px] w-[22px] accent-[#C2410C]"
                 />
                 Allow backspace
               </label>
-              <label className="flex items-center gap-2.5">
+              <label className="flex min-h-11 items-center gap-3 text-sm">
                 <input
                   type="checkbox"
-                  checked={highlight}
-                  onChange={(event) => setHighlight(event.target.checked)}
-                  className="h-[18px] w-[18px] accent-[#C2410C]"
+                  checked={highlightChoice}
+                  onChange={(event) => setHighlightChoice(event.target.checked)}
+                  className="h-[22px] w-[22px] accent-[#C2410C]"
                 />
                 Highlight current word
               </label>
             </div>
+          ) : null}
+
+          <div aria-live="polite" className="rounded-xl bg-[#EEF2FF] p-3.5 text-[13px]">
+            <h3 className="mb-2 text-sm font-semibold text-[#1E3A8A]">
+              {!post ? "Your rules" : practice ? "Your target" : "What you need to pass"}
+            </h3>
+            <dl className="flex flex-col gap-2">
+              {rules.map((item) => (
+                <div key={item.label} className="flex justify-between gap-5">
+                  <dt className="flex-none text-[#475569]">{item.label}</dt>
+                  <dd className="text-right font-semibold">{item.value}</dd>
+                </div>
+              ))}
+            </dl>
+            {exam.note ? (
+              <p className="mt-3 border-t border-[#CBD5F1] pt-3 text-[#334155]">{exam.note}</p>
+            ) : null}
+            {post?.source ? (
+              <p className="mt-3 text-[#475569]">
+                Source:{" "}
+                <a
+                  href={post.source.href}
+                  target="_blank"
+                  rel="noopener"
+                  className="font-semibold text-[#1E3A8A] underline underline-offset-2"
+                >
+                  {post.source.name} (PDF)
+                </a>
+                , checked {sourcesChecked}
+              </p>
+            ) : null}
+          </div>
+
+          <p className="text-[13px] text-[#475569]">
+            See your result without signing in. Sign in only to save it.
+          </p>
+          {/* The right padding on phones keeps the button clear of the chat bubble. */}
+          <div className="sticky bottom-0 rounded-b-2xl bg-white pt-1 pb-3 max-sm:pr-12">
             <button
               type="button"
               onClick={requestStart}
-              disabled={!passagesReady || passageChoices.length < 2}
-              className="rounded-[10px] bg-[#C2410C] px-5 py-3.5 text-center text-base font-semibold text-white disabled:opacity-40"
+              disabled={!canStart}
+              className="h-[52px] w-full rounded-xl bg-[#C2410C] text-base font-semibold text-white disabled:opacity-40"
             >
-              Start test
+              {practice ? "Start practice" : "Start exam test"}
             </button>
-            <span className="text-[13px] leading-normal text-[#4B5563]">
-              After you confirm, the timer starts immediately. Sign in when you submit
-              to save the result. A pass on the 10 minute setting is {MISTAKE_LIMIT * 100}% mistakes or fewer.
-            </span>
-          </aside>
-        </div>
+          </div>
+        </section>
       </div>
     </div>
   );
 }
 
-function pillClass(on: boolean) {
-  return on
-    ? "min-h-11 cursor-pointer rounded-full border border-[#C2410C] bg-[#C2410C] px-4 text-sm font-semibold text-white"
-    : "min-h-11 cursor-pointer rounded-full border border-[#D1D5DB] bg-white px-4 text-sm font-semibold text-[#374151]";
+function ChoiceChips<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label}>
+      <p className="mb-2 text-sm font-semibold">{label}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            aria-pressed={item.value === value}
+            onClick={() => onChange(item.value)}
+            className={`min-h-11 flex-[1_0_auto] rounded-xl border-[1.5px] px-2 text-[13px] font-semibold ${
+              item.value === value
+                ? "border-[#C2410C] bg-[#FFF3EC] text-[#9A3412]"
+                : "border-[#CBD2DE] bg-white text-[#0F172A]"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 const LiveStats = memo(function LiveStats({
@@ -938,7 +1105,8 @@ function ResultView({
   examName,
   language,
   durationLabel,
-  examTimed,
+  marked,
+  target,
   saveNote,
   signedIn,
   onRetry,
@@ -949,13 +1117,14 @@ function ResultView({
   examName: string;
   language: string;
   durationLabel: string;
-  examTimed: boolean;
+  marked: boolean;
+  target: string;
   saveNote: string;
   signedIn: boolean;
   onRetry: () => void;
   onAnother: () => void;
 }) {
-  const qualified = examTimed && result.pass;
+  const qualified = marked && result.pass;
   return (
     <div className="bg-[#F6F7F9] text-[#111827]">
       <div ref={resultRef} className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-8 pb-16 sm:gap-7 sm:px-6 sm:py-10 sm:pb-[72px]">
@@ -968,12 +1137,14 @@ function ResultView({
           </div>
           <span
             className={
-              qualified
+              !marked
+                ? "rounded-[10px] bg-[#FFF7F2] px-4 py-2.5 text-base font-bold text-[#9A3412]"
+                : qualified
                 ? "rounded-[10px] bg-[#DCFCE7] px-4 py-2.5 text-base font-bold text-[#166534]"
                 : "rounded-[10px] bg-[#FEF2F2] px-4 py-2.5 text-base font-bold text-[#B91C1C]"
             }
           >
-            {qualified ? "Qualified · target 40 wpm" : examTimed ? "Not qualified yet" : "Practice result"}
+            {qualified ? `Qualified · target ${target}` : marked ? "Not qualified yet" : "Practice result"}
           </span>
         </div>
         <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">

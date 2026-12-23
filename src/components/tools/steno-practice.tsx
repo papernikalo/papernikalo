@@ -691,20 +691,20 @@ export function StenoPractice({
                       onClick={() => selectDictation(item.id)}
                       className={
                         selected
-                          ? "flex cursor-pointer flex-col items-start gap-3 rounded-[14px] border-2 border-[#C2410C] bg-white p-[18px] text-left shadow-[0_0_0_4px_#FDE7DB]"
+                          ? "flex cursor-pointer flex-col items-start gap-3 rounded-[14px] border-2 border-[#C2410C] bg-white p-[17px] text-left shadow-[0_0_0_4px_#FDE7DB]"
                           : "flex cursor-pointer flex-col items-start gap-3 rounded-[14px] border border-[#E5E7EB] bg-white p-[18px] text-left"
                       }
                     >
                       <span className="flex w-full items-center justify-between gap-2">
                         <span className={`text-xs font-semibold tracking-[0.04em] uppercase ${topicTone(topic)}`}>{topic}</span>
                         {selected ? (
-                          <span className="rounded-full bg-[#C2410C] px-2 py-0.5 text-xs font-medium text-white">Selected</span>
+                          <span className="-my-0.5 rounded-full bg-[#C2410C] px-2 py-0.5 text-xs font-medium text-white">Selected</span>
                         ) : lastError !== null ? (
                           <span
                             className={
                               lastError <= PASS_ERROR
-                                ? "rounded-full bg-[#E7F5EC] px-2 py-0.5 text-xs font-medium text-[#166534]"
-                                : "rounded-full bg-[#FEF3C7] px-2 py-0.5 text-xs font-medium text-[#92400E]"
+                                ? "-my-0.5 rounded-full bg-[#E7F5EC] px-2 py-0.5 text-xs font-medium text-[#166534]"
+                                : "-my-0.5 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-xs font-medium text-[#92400E]"
                             }
                           >
                             Last {lastError.toFixed(1)}% errors

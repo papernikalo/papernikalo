@@ -54,7 +54,8 @@ export function DocumentTools({ tools }: { tools: Tool[] }) {
 
   return (
     <div className="grid gap-6">
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Steno card size: the right padding stands in for its 340px side panel and 32px gap. */}
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:pr-[372px] xl:grid-cols-3">
         {tools.map((tool) => {
           const ToolIcon = toolIcons[tool.name as keyof typeof toolIcons];
           return (
@@ -62,7 +63,7 @@ export function DocumentTools({ tools }: { tools: Tool[] }) {
               {tool.href ? (
                 <Link
                   href={tool.href}
-                  className="flex h-full w-full flex-col items-start gap-4 rounded-2xl border border-[#E3E6EB] bg-white p-6 text-left transition-colors hover:border-[#C2410C]"
+                  className="flex h-full min-h-[145px] w-full cursor-pointer flex-col items-start gap-3 rounded-[14px] border border-[#E5E7EB] bg-white p-[18px] text-left transition-colors hover:border-[#C2410C]"
                 >
                   <ToolCardBody name={tool.name} detail={tool.detail} icon={ToolIcon} />
                 </Link>
@@ -70,7 +71,7 @@ export function DocumentTools({ tools }: { tools: Tool[] }) {
                 <button
                   type="button"
                   onClick={() => setOpenName(tool.name)}
-                  className="flex h-full w-full flex-col items-start gap-4 rounded-2xl border border-[#E3E6EB] bg-white p-6 text-left transition-colors hover:border-[#C2410C]"
+                  className="flex h-full min-h-[145px] w-full cursor-pointer flex-col items-start gap-3 rounded-[14px] border border-[#E5E7EB] bg-white p-[18px] text-left transition-colors hover:border-[#C2410C]"
                 >
                   <ToolCardBody name={tool.name} detail={tool.detail} icon={ToolIcon} />
                 </button>
@@ -109,13 +110,13 @@ function ToolCardBody({
 }) {
   return (
     <>
-      <span className="grid h-14 w-14 place-items-center rounded-xl bg-[#FFF7F2] text-[#C2410C]">
-        {Icon ? <Icon /> : null}
+      <span className="flex items-center gap-2.5">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-[#FFF7F2] text-[#C2410C]">
+          {Icon ? <Icon /> : null}
+        </span>
+        <span className="font-display text-lg leading-snug font-semibold">{name}</span>
       </span>
-      <span>
-        <span className="block font-display text-xl font-semibold">{name}</span>
-        <span className="mt-1 block text-[15px] leading-[1.55] text-[#4B5563]">{detail}</span>
-      </span>
+      <span className="text-[13px] text-[#4B5563]">{detail}</span>
     </>
   );
 }

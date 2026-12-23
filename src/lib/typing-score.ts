@@ -1,6 +1,13 @@
-export const TARGET_WPM = 40;
-export const MISTAKE_LIMIT = 0.03;
 const CHARACTERS_PER_WORD = 5;
+const WORDS_CUT_PER_MISTAKE = 10;
+
+export type TypingRules = {
+  wpm: number;
+  /** Highest mistake percentage that still passes. */
+  limit?: number;
+  /** Each mistake beyond this percentage takes 10 words off the total. */
+  cutsOver?: number;
+};
 
 export type AlignedWord =
   | { kind: "ok"; typed: string }
@@ -131,11 +138,13 @@ export function scoreAttempt({
   reference,
   seconds,
   keystrokes,
+  rules,
 }: {
   typedText: string;
   reference: string[];
   seconds: number;
   keystrokes: number;
+  rules: TypingRules;
 }): TypingScore {
   const typedWords = wordsOf(typedText);
   const aligned = alignWords(typedWords, reference);
@@ -157,15 +166,21 @@ export function scoreAttempt({
   const net = Math.max(0, (wordUnits - mistakes) / minutes);
   const errorPercent = wordUnits ? (mistakes / wordUnits) * 100 : 0;
   const accuracy = typedWords.length ? (counts.ok / typedWords.length) * 100 : 0;
-  const pass = gross >= TARGET_WPM && errorPercent <= MISTAKE_LIMIT * 100;
+  const chargedMistakes =
+    rules.cutsOver === undefined ? 0 : Math.max(0, mistakes - (wordUnits * rules.cutsOver) / 100);
+  const counted = Math.max(0, (wordUnits - chargedMistakes * WORDS_CUT_PER_MISTAKE) / minutes);
+  const overLimit = rules.limit !== undefined && errorPercent > rules.limit;
+  const pass = counted >= rules.wpm && !overLimit;
 
   const tips: string[] = [];
-  if (gross < TARGET_WPM) {
-    tips.push(`You need ${Math.ceil(TARGET_WPM - gross)} more wpm to reach ${TARGET_WPM}.`);
+  if (counted < rules.wpm) {
+    const target = Math.round(rules.wpm * 10) / 10;
+    const after = chargedMistakes ? " after words are cut for mistakes" : "";
+    tips.push(`You need ${Math.ceil(rules.wpm - counted)} more wpm to reach ${target} wpm${after}.`);
   }
-  if (errorPercent > MISTAKE_LIMIT * 100) {
+  if (overLimit) {
     tips.push(
-      `Mistakes are ${errorPercent.toFixed(2)}%, over the 3% limit. Slow down slightly and check capitals and punctuation.`,
+      `Mistakes are ${errorPercent.toFixed(2)}%, over the ${rules.limit}% limit. Slow down slightly and check capitals and punctuation.`,
     );
   }
   if (counts.half > fullMistakes && counts.half > 2) {

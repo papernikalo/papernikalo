@@ -1,5 +1,3 @@
-import { TARGET_WPM, MISTAKE_LIMIT } from "@/lib/typing-score";
-
 export const TYPING_HISTORY_KEY = "dhc-typing-history";
 
 /** Drops typing rows left in this browser. Account progress stays in the database. */
@@ -11,7 +9,7 @@ export function clearStoredTypingHistory() {
   }
 }
 
-const DURATIONS = new Set([60, 120, 300, 600]);
+const DURATIONS = new Set([60, 120, 300, 600, 900]);
 
 export type TypingAttemptInput = {
   passageLabel: string;
@@ -31,6 +29,8 @@ export type TypingAttemptInput = {
   characters: number;
   keystrokes: number;
   backspace: boolean;
+  /** True when the test ran under an exam's own rules, so pass means pass or fail. */
+  exam: boolean;
   pass: boolean;
 };
 
@@ -40,14 +40,13 @@ export type TypingAttemptRow = TypingAttemptInput & {
 
 export type TypingSummary = {
   count: number;
-  passes: number;
   bestGross: number;
   bestNet: number;
   recentAverage: number;
   lowestError: number;
   latestGross: number;
   change: number | null;
-  examBestGross: number | null;
+  examCount: number;
   examPasses: number;
 };
 
@@ -67,7 +66,7 @@ export function parseTypingAttempt(value: unknown): TypingAttemptInput | null {
       : typeof row.passageIndex === "number" &&
           Number.isInteger(row.passageIndex) &&
           row.passageIndex >= 0 &&
-          row.passageIndex <= 12
+          row.passageIndex <= 9999
         ? row.passageIndex
         : undefined;
   if (passageIndex === undefined) return null;
@@ -121,7 +120,8 @@ export function parseTypingAttempt(value: unknown): TypingAttemptInput | null {
     characters,
     keystrokes,
     backspace: row.backspace,
-    pass: gross >= TARGET_WPM && errorPercent <= MISTAKE_LIMIT * 100,
+    exam: typeof row.exam === "boolean" ? row.exam : row.durationSeconds === 600,
+    pass: row.pass === true,
   };
 }
 
@@ -134,17 +134,16 @@ export function summarizeAttempts(rows: TypingAttemptRow[]): TypingSummary | nul
   const recentAverage = recent.reduce((sum, row) => sum + row.gross, 0) / recent.length;
   const latest = rows[0];
   const previous = rows[1];
-  const examRows = rows.filter((row) => row.durationSeconds === 600);
+  const examRows = rows.filter((row) => row.exam);
   return {
     count: rows.length,
-    passes: rows.filter((row) => row.pass).length,
     bestGross,
     bestNet,
     recentAverage,
     lowestError,
     latestGross: latest.gross,
     change: previous ? latest.gross - previous.gross : null,
-    examBestGross: examRows.length ? Math.max(...examRows.map((row) => row.gross)) : null,
+    examCount: examRows.length,
     examPasses: examRows.filter((row) => row.pass).length,
   };
 }
