@@ -147,6 +147,43 @@ export const examBodies: readonly ExamChoice[] = [
   },
 ];
 
+/** SSC Stenographer skill test. The notice sets the times; SSC fixes the limits with each result. */
+export const stenoRules = {
+  D: { wpm: 80, words: 800, minutes: { English: 50, Hindi: 65 }, limit: 7, reservedLimit: 10 },
+  C: { wpm: 100, words: 1000, minutes: { English: 40, Hindi: 55 }, limit: 5, reservedLimit: 7 },
+  checked: "29 Dec 2026",
+  source: { name: "SSC Stenographer 2026 notice", href: "/notices/ssc-steno-2026.pdf#page=20" },
+};
+
+/** Our own rule: the Grade D time for 800 words, scaled to this passage. */
+export function stenoMinutes(words: number, language: "English" | "Hindi") {
+  return Math.max(1, Math.round((words * stenoRules.D.minutes[language]) / stenoRules.D.words));
+}
+
+/** Every rule on the site as plain text, so the AI answers from the same data as the tests. */
+export function examRulesText() {
+  const typing = examBodies.flatMap((exam) =>
+    (exam.tests ?? []).map((test) => {
+      const limit =
+        typeof test.limit === "object"
+          ? `mistake limit ${categories.map((item) => `${item} ${(test.limit as Record<Category, number>)[item]}%`).join(", ")}`
+          : test.limit !== undefined
+            ? `mistake limit ${test.limit}% of words typed`
+            : `mistakes: ${test.mistakes ?? "check the official notice"}`;
+      const speed = test.speed ?? `${test.wpm} wpm English${test.hindiWpm ? `, ${test.hindiWpm} wpm Hindi` : ""}`;
+      const backspace =
+        exam.backspace === undefined ? "not stated, check the notice" : exam.backspace ? "allowed" : "not allowed";
+      const source = test.source ? `${test.source.name}, checked ${sourcesChecked}` : "no notice on file, check the official notice";
+      return `- ${exam.name} ${test.label} typing: ${test.minutes} min; ${speed}; ${limit}; backspace ${backspace}. ${exam.note ?? ""} Source: ${source}.`;
+    }),
+  );
+  const steno = (["D", "C"] as const).map((grade) => {
+    const rule = stenoRules[grade];
+    return `- SSC Stenographer Grade ${grade}: dictation 10 min at ${rule.wpm} wpm (${rule.words} words); transcription ${rule.minutes.English} min English, ${rule.minutes.Hindi} min Hindi; mistake limit ${rule.limit}% UR, ${rule.reservedLimit}% reserved categories, as a % of the words in the original passage, in SSC's earlier results (SSC fixes it each year, so check the result notice). Steno error % = (full mistakes + half mistakes / 2) x 100 / words in the ORIGINAL passage, and every untyped word is a full mistake. Source for times: ${stenoRules.source.name}, checked ${stenoRules.checked}.`;
+  });
+  return [...typing, ...steno].join("\n");
+}
+
 export function examBodyName(id: string | undefined, extra: { id: string; name: string }[] = []) {
   return examBodies.find((item) => item.id === id)?.name ?? extra.find((item) => item.id === id)?.name ?? "";
 }

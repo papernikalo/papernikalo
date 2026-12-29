@@ -35,16 +35,15 @@ export type TypingAttemptInput = {
 };
 
 export type TypingAttemptRow = TypingAttemptInput & {
+  id: string;
   createdAt: string;
 };
 
 export type TypingSummary = {
-  count: number;
   bestGross: number;
   bestNet: number;
   recentAverage: number;
   lowestError: number;
-  latestGross: number;
   change: number | null;
   examCount: number;
   examPasses: number;
@@ -125,26 +124,26 @@ export function parseTypingAttempt(value: unknown): TypingAttemptInput | null {
   };
 }
 
-export function summarizeAttempts(rows: TypingAttemptRow[]): TypingSummary | null {
-  if (!rows.length) return null;
-  const recent = rows.slice(0, 5);
-  const bestGross = Math.max(...rows.map((row) => row.gross));
-  const bestNet = Math.max(...rows.map((row) => row.net));
-  const lowestError = Math.min(...rows.map((row) => row.errorPercent));
-  const recentAverage = recent.reduce((sum, row) => sum + row.gross, 0) / recent.length;
-  const latest = rows[0];
-  const previous = rows[1];
-  const examRows = rows.filter((row) => row.exam);
-  return {
-    count: rows.length,
-    bestGross,
-    bestNet,
-    recentAverage,
-    lowestError,
-    latestGross: latest.gross,
-    change: previous ? latest.gross - previous.gross : null,
-    examCount: examRows.length,
-    examPasses: examRows.filter((row) => row.pass).length,
-  };
+/** Our own limits, not exam rules: a shorter or faster attempt does not show a student's exam level. */
+const MIN_COUNTED_SECONDS = 60;
+const MAX_COUNTED_WPM = 150;
+
+export function countsTowardsBest(row: TypingAttemptRow) {
+  return row.exam && row.seconds >= MIN_COUNTED_SECONDS && row.gross <= MAX_COUNTED_WPM;
 }
 
+/** Null when no attempt counts yet. Rows come newest first. */
+export function summarizeAttempts(all: TypingAttemptRow[]): TypingSummary | null {
+  const rows = all.filter(countsTowardsBest);
+  if (!rows.length) return null;
+  const recent = rows.slice(0, 5);
+  return {
+    bestGross: Math.max(...rows.map((row) => row.gross)),
+    bestNet: Math.max(...rows.map((row) => row.net)),
+    recentAverage: recent.reduce((sum, row) => sum + row.gross, 0) / recent.length,
+    lowestError: Math.min(...rows.map((row) => row.errorPercent)),
+    change: rows[1] ? rows[0].gross - rows[1].gross : null,
+    examCount: rows.length,
+    examPasses: rows.filter((row) => row.pass).length,
+  };
+}

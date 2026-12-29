@@ -1,146 +1,13 @@
 "use client";
 
-import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, type UIMessage } from "ai";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useAuth } from "@/components/auth-provider";
-import { readLocalChat, writeLocalChat } from "@/lib/assistant/chat-local";
-
-function textFromMessage(message: UIMessage) {
-  return message.parts
-    .filter((part): part is { type: "text"; text: string } => part.type === "text")
-    .map((part) => part.text)
-    .join("");
-}
-
-async function persistHistory(messages: UIMessage[]) {
-  try {
-    await fetch("/api/assistant/history", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages }),
-    });
-  } catch {
-    // Keep chatting even if history save fails.
-  }
-}
+import { useState } from "react";
+import { textFromMessage, useAssistantThread } from "@/components/assistant-chat";
+import { ChatProblem, ChatReply } from "@/components/chat-reply";
 
 export function SiteChatbot() {
-  const { user, ready } = useAuth();
   const [open, setOpen] = useState(false);
-  const [input, setInput] = useState("");
-  const [historyReady, setHistoryReady] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
-  const endRef = useRef<HTMLDivElement>(null);
-  const loadedForUser = useRef<string | null>(null);
-  const userRef = useRef(user);
-  userRef.current = user;
-
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport({
-        api: "/api/assistant/chat",
-      }),
-    [],
-  );
-
-  const { messages, setMessages, sendMessage, status, error, stop, clearError } = useChat({
-    transport,
-    onFinish: ({ messages: next, isAbort, isError }) => {
-      const signedIn = userRef.current;
-      if (!signedIn || isAbort || isError) return;
-      writeLocalChat(signedIn.userId, next);
-      void persistHistory(next);
-    },
-  });
-
-  const busy = status === "submitted" || status === "streaming";
-
-  function scrollToLatest() {
-    const list = listRef.current;
-    if (!list) return;
-    list.scrollTop = list.scrollHeight;
-    endRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }
-
-  useEffect(() => {
-    if (!ready) return;
-
-    if (!user) {
-      loadedForUser.current = null;
-      setHistoryReady(true);
-      return;
-    }
-
-    if (loadedForUser.current === user.userId) {
-      setHistoryReady(true);
-      return;
-    }
-
-    let cancelled = false;
-    setHistoryReady(false);
-
-    const local = readLocalChat(user.userId);
-    if (local.length) {
-      setMessages(local);
-    }
-
-    void fetch("/api/assistant/history")
-      .then(async (response) => {
-        if (!response.ok) return;
-        const body = (await response.json()) as { messages?: UIMessage[] };
-        if (cancelled) return;
-        if (Array.isArray(body.messages) && body.messages.length) {
-          setMessages(body.messages);
-          writeLocalChat(user.userId, body.messages);
-        }
-        loadedForUser.current = user.userId;
-      })
-      .catch(() => {
-        if (!cancelled && local.length) loadedForUser.current = user.userId;
-      })
-      .finally(() => {
-        if (!cancelled) setHistoryReady(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, user, setMessages]);
-
-  useEffect(() => {
-    if (!user || busy || messages.length === 0) return;
-    if (loadedForUser.current !== user.userId && !historyReady) return;
-    writeLocalChat(user.userId, messages);
-  }, [messages, busy, user, historyReady]);
-
-  useEffect(() => {
-    if (!open || messages.length === 0) return;
-    let cancelled = false;
-    const run = () => {
-      if (!cancelled) scrollToLatest();
-    };
-    const frame = requestAnimationFrame(() => {
-      requestAnimationFrame(run);
-    });
-    const t1 = window.setTimeout(run, 0);
-    const t2 = window.setTimeout(run, 120);
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(frame);
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [messages, open, busy, historyReady]);
-
-  async function onSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    const text = input.trim();
-    if (!text || busy) return;
-    setInput("");
-    clearError();
-    await sendMessage({ text });
-  }
+  const { user, draft, setDraft, historyReady, listRef, endRef, messages, busy, last, waiting, problem, retry, stop, onSubmit } =
+    useAssistantThread(open);
 
   return (
     <div className="fixed right-3 bottom-3 z-40 flex flex-col items-end gap-3 sm:right-6 sm:bottom-6">
@@ -188,23 +55,24 @@ export function SiteChatbot() {
                           : "mr-auto max-w-[85%] shrink-0 rounded-2xl rounded-bl-sm border border-[#E3E7F3] bg-white px-3 py-2 text-[14px] leading-5 text-[#16245C]"
                       }
                     >
-                      <div className="whitespace-pre-wrap">{text || (busy && !mine ? "…" : "")}</div>
+                      {mine ? <div className="whitespace-pre-wrap">{text}</div> : <ChatReply text={text} busy={busy} />}
                     </div>
                   );
                 })}
+                {waiting && last?.role === "user" ? <ChatReply text="" busy /> : null}
                 <div ref={endRef} aria-hidden="true" className="h-px w-full shrink-0" />
               </div>
             )}
           </div>
 
-          {error ? (
-            <p className="border-t border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-[12px] text-[#991B1B]">{error.message}</p>
+          {problem ? (
+            <ChatProblem message={problem} onRetry={retry} className="border-t border-[#FECACA] px-3 py-2" />
           ) : null}
 
           <form onSubmit={onSubmit} className="flex gap-2 border-t border-[#E3E7F3] p-3">
             <input
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
               placeholder="Ask anything about your exam…"
               className="h-11 min-w-0 flex-1 rounded-xl border-[1.5px] border-[#C7CEE6] bg-white px-3 text-sm text-[#16245C] outline-none placeholder:text-[#8B93B0] focus:border-[#1D4ED8]"
               disabled={busy}
@@ -220,7 +88,7 @@ export function SiteChatbot() {
             ) : (
               <button
                 type="submit"
-                disabled={!input.trim()}
+                disabled={!draft.trim()}
                 aria-label="Send"
                 className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#F97316] text-[#16245C] disabled:opacity-40"
               >

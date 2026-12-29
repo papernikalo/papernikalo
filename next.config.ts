@@ -10,8 +10,10 @@ const nextConfig: NextConfig = {
       { source: "/practice", destination: "/steno", permanent: true },
       { source: "/steno-practice", destination: "/steno", permanent: true },
       { source: "/shipping", destination: "/contact", permanent: true },
-      { source: "/subscribe", destination: "/services", permanent: true },
-      { source: "/pricing", destination: "/services", permanent: true },
+      { source: "/subscribe", destination: "/", permanent: false },
+      // Temporary, so the pages can come back if payments do.
+      { source: "/pricing", destination: "/", permanent: false },
+      { source: "/services", destination: "/", permanent: false },
       { source: "/assistant", destination: "/", permanent: false },
     ];
   },

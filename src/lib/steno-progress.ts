@@ -27,7 +27,7 @@ export function parseStenoAttempt(value: unknown): StenoAttemptInput | null {
   const speed = whole(row.speed, 40, 200);
   const accuracy =
     typeof row.accuracy === "number" && Number.isFinite(row.accuracy)
-      ? Math.round(row.accuracy * 10) / 10
+      ? Math.round(row.accuracy * 100) / 100
       : null;
   const correct = whole(row.correct, 0, 5000);
   const words = whole(row.words, 0, 5000);

@@ -75,7 +75,7 @@ function parseMinutes(value: unknown) {
   return minutes;
 }
 
-function parseId(value: unknown) {
+export function parseId(value: unknown) {
   const id = textOf(value);
   if (!ObjectId.isValid(id)) throw new AuthError("That item could not be found.", 400);
   return new ObjectId(id);

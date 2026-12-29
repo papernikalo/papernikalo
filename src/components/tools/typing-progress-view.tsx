@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ConfirmStartDialog } from "@/components/start-dialogs";
 import {
+  countsTowardsBest,
   summarizeAttempts,
   type TypingAttemptRow,
 } from "@/lib/typing-progress";
@@ -18,6 +20,7 @@ export function TypingProgress() {
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState<Panel>("typing");
   const [open, setOpen] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<TypingAttemptRow | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,12 +57,31 @@ export function TypingProgress() {
 
   const summary = summarizeAttempts(attempts);
   const gap = !summary
-    ? ""
+    ? "No attempt counts yet. Finish a test in Exam mode to see your best speed."
     : summary.examPasses > 0
       ? `You have passed ${summary.examPasses} of ${summary.examCount} exam ${summary.examCount === 1 ? "test" : "tests"}.`
-      : summary.examCount
-        ? "No exam pass yet. Open an attempt to see its speed and mistakes."
-        : "Choose Exam mode to get a pass or fail result. Practice attempts are not marked.";
+      : "No exam pass yet. Open an attempt to see its speed and mistakes.";
+
+  async function removeAttempt() {
+    if (!deleting) return;
+    const { id } = deleting;
+    setDeleting(null);
+    try {
+      const response = await fetch("/api/account/typing", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!response.ok) {
+        const body = (await response.json()) as { error?: string };
+        throw new Error(body.error);
+      }
+      setAttempts((current) => current.filter((attempt) => attempt.id !== id));
+      setNote("");
+    } catch (reason: unknown) {
+      setNote((reason instanceof Error && reason.message) || "That attempt could not be deleted.");
+    }
+  }
 
   function choose(next: Panel) {
     setPanel(next);
@@ -87,9 +109,13 @@ export function TypingProgress() {
 
       {panel === "typing" ? (
         <div className="grid gap-4">
+          {!loading && attempts.length ? (
+            <p className="max-w-3xl text-sm leading-6 text-[#4B5563]">
+              {gap} Practice, tests under 1 minute and speeds above 150 wpm stay in the list but are not counted.
+            </p>
+          ) : null}
           {!loading && summary ? (
             <>
-              <p className="max-w-3xl text-sm leading-6 text-[#4B5563]">{gap}</p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Stat label="Best gross" value={`${summary.bestGross.toFixed(1)} wpm`} tone="accent" />
                 <Stat label="Best net" value={`${summary.bestNet.toFixed(1)} wpm`} />
@@ -102,21 +128,21 @@ export function TypingProgress() {
               </div>
               <p className="text-sm text-[#4B5563]">
                 {summary.change === null
-                  ? "This is the first saved attempt."
-                  : `${summary.change >= 0 ? "+" : ""}${summary.change.toFixed(1)} wpm gross since the previous attempt.`}{" "}
+                  ? "This is the first exam attempt that counts."
+                  : `${summary.change >= 0 ? "+" : ""}${summary.change.toFixed(1)} wpm gross since the previous exam attempt.`}{" "}
                 Lowest mistake rate so far is {summary.lowestError.toFixed(2)}%.
               </p>
             </>
           ) : null}
-          {!loading && !summary && !note ? (
+          {!loading && !attempts.length && !note ? (
             <EmptyState
               text="Finish a signed-in typing test to see your best speed, how the last attempt compares, and whether you passed."
               href="/typing"
               label="Open typing"
             />
           ) : null}
-          {attempts.map((attempt, index) => {
-            const id = `typing-${attempt.createdAt}-${index}`;
+          {attempts.map((attempt) => {
+            const id = `typing-${attempt.id}`;
             const exam = attempt.exam;
             return (
               <AttemptCard
@@ -133,7 +159,7 @@ export function TypingProgress() {
                 <Detail label="Typed" value={formatClock(attempt.seconds)} />
                 <Detail label="Gross" value={`${attempt.gross.toFixed(1)} wpm`} />
                 <Detail label="Net" value={`${attempt.net.toFixed(1)} wpm`} />
-                <Detail label="Accuracy" value={`${attempt.accuracy.toFixed(0)}%`} />
+                <Detail label="Accuracy" value={`${attempt.accuracy.toFixed(2)}%`} />
                 <Detail
                   label="Mistakes"
                   value={String(attempt.mistakes % 1 ? attempt.mistakes.toFixed(1) : attempt.mistakes)}
@@ -141,6 +167,16 @@ export function TypingProgress() {
                 <Detail label="Error" value={`${attempt.errorPercent.toFixed(2)}%`} />
                 <Detail label="Backspace" value={attempt.backspace ? "On" : "Off"} />
                 <Detail label="Result" value={exam ? (attempt.pass ? "Pass" : "Fail") : "Practice"} />
+                <Detail label="In best and average" value={countsTowardsBest(attempt) ? "Yes" : "No"} />
+                {open === id ? (
+                  <button
+                    type="button"
+                    onClick={() => setDeleting(attempt)}
+                    className="min-h-11 justify-self-start rounded-[10px] border border-[#FECACA] bg-white px-4 text-sm font-semibold text-[#B91C1C] hover:bg-[#FEF2F2]"
+                  >
+                    Delete attempt
+                  </button>
+                ) : null}
               </AttemptCard>
             );
           })}
@@ -187,6 +223,15 @@ export function TypingProgress() {
           })}
         </div>
       )}
+      <ConfirmStartDialog
+        open={deleting !== null}
+        title="Delete this attempt?"
+        body={`${deleting?.passageLabel ?? ""} will be removed from your progress. This cannot be undone.`}
+        confirmLabel="Delete"
+        confirmClass="rounded-[10px] bg-[#B91C1C] px-[22px] py-3.5 font-semibold text-white"
+        onConfirm={() => void removeAttempt()}
+        onCancel={() => setDeleting(null)}
+      />
     </section>
   );
 }

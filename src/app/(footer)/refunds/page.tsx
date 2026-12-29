@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { JsonLd } from "@/components/json-ld";
 import { LegalPage } from "@/components/legal-page";
 import { PolicyAccordion, PolicyNav } from "@/components/policy-pages";
 import { merchant } from "@/lib/merchant";
-import { pageJsonLd, pageMetadata, publicPage } from "@/lib/seo";
+import { privatePageMetadata } from "@/lib/seo";
 
-const page = publicPage("/refunds");
+const page = {
+  path: "/refunds",
+  title: "Cancellation and refunds",
+  description:
+    "How to cancel a PaperNikalo payment before it is captured, and when a duplicate charge or a failed tools page is refunded.",
+};
 
-export const metadata: Metadata = pageMetadata(page);
+// Kept for people who paid before the site became free. Not in the sitemap or search results.
+export const metadata: Metadata = privatePageMetadata(page);
 
 export default function RefundsPage() {
   return (
@@ -16,7 +21,6 @@ export default function RefundsPage() {
       title={page.title}
       description="Cancellation and refunds are separate. Last updated 21 November 2026."
     >
-      <JsonLd data={pageJsonLd(page)} />
       <PolicyNav />
       <PolicyAccordion
         items={[

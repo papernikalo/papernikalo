@@ -1,6 +1,6 @@
 import { authFailure, authJson, readJson, rejectCrossSite } from "@/app/api/auth/http";
 import { readAccessUserId } from "@/lib/auth";
-import { recordTypingAttempt, listTypingAttempts } from "@/lib/typing-attempts";
+import { listTypingAttempts, recordTypingAttempt, removeTypingAttempt } from "@/lib/typing-attempts";
 import { parseTypingAttempt } from "@/lib/typing-progress";
 
 export async function GET() {
@@ -32,5 +32,20 @@ export async function POST(request: Request) {
     return authJson({ attempts: saved });
   } catch (error) {
     return authFailure(error, "That attempt could not be saved.");
+  }
+}
+
+export async function DELETE(request: Request) {
+  const rejected = rejectCrossSite(request);
+  if (rejected) return rejected;
+  try {
+    const userId = await readAccessUserId();
+    if (!userId) return authJson({ error: "Sign in to delete an attempt." }, 401);
+    const body = await readJson(request);
+    if (!body) return authJson({ error: "That attempt could not be deleted." }, 400);
+    await removeTypingAttempt(userId, body.id);
+    return authJson({ ok: true });
+  } catch (error) {
+    return authFailure(error, "That attempt could not be deleted.");
   }
 }

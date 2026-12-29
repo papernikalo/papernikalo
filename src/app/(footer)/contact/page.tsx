@@ -12,7 +12,7 @@ export default function ContactPage() {
   return (
     <LegalPage
       title={page.title}
-      description="For a payment, a refund, or anything else about the site, use the details below."
+      description="For a question, a problem or a suggestion about the site, use the details below."
     >
       <JsonLd data={pageJsonLd(page)} />
       <PolicyNav />
@@ -25,8 +25,7 @@ export default function ContactPage() {
         <p className="mt-1 text-sm text-[#4B5563]">Sunday is closed.</p>
       </div>
       <p>
-        For a payment, include the payment id from your receipt. Grievances about the service or a
-        charge are handled at the email above.
+        Grievances about the service are handled at the email above.
       </p>
     </LegalPage>
   );

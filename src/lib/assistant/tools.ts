@@ -12,6 +12,7 @@ import {
 } from "@/lib/practice-content";
 import { listStenoAttempts } from "@/lib/steno-attempts";
 import { listTypingAttempts } from "@/lib/typing-attempts";
+import { summarizeAttempts } from "@/lib/typing-progress";
 import { wordsOf } from "@/lib/typing-score";
 
 export type AssistantToolContext = {
@@ -159,7 +160,7 @@ export function createAssistantTools(ctx: AssistantToolContext) {
     }),
 
     getMyTypingProgress: tool({
-      description: "Read the signed-in user's recent typing attempts (last 100). Read-only.",
+      description: "Read the signed-in user's recent typing attempts (last 100) and the best and average shown on the Progress page. Take best and average only from summary; null means no attempt counts yet. Read-only.",
       inputSchema: z.object({
         limit: z.number().int().min(1).max(50).optional(),
       }),
@@ -167,7 +168,7 @@ export function createAssistantTools(ctx: AssistantToolContext) {
         const denied = requireUser(ctx);
         if (denied) return denied;
         const rows = await listTypingAttempts(ctx.userId!);
-        return rows.slice(0, limit ?? 20);
+        return { summary: summarizeAttempts(rows), attempts: rows.slice(0, limit ?? 20) };
       },
     }),
 

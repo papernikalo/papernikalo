@@ -1,5 +1,5 @@
 import { examBodies } from "@/lib/exam-bodies";
-import { formTools, serviceOffers } from "@/lib/catalog";
+import { formTools } from "@/lib/catalog";
 import { listStenoDictations, listTypingPassages } from "@/lib/practice-content";
 import { typingWordsPerMinute } from "@/lib/content-fields";
 import { siteName, siteTagline } from "@/lib/site";
@@ -29,24 +29,13 @@ const HELP_DOCS: KnowledgeDoc[] = [
     id: "help-steno",
     title: "Steno practice",
     source: "help",
-    text: "Steno dictations play at 60, 80, 100, or 120 wpm. Practice mode allows pause and rewind. Exam mode plays once with a timed transcription window (ten times the dictation length) and paste blocked. SSC Grade D style pass uses error rate on typed words.",
+    text: "Steno dictations play at 60, 80, 100, or 120 wpm. Practice mode allows pause and rewind. Exam mode plays once with a timed transcription window (the SSC Grade D time scaled to the passage length) and paste blocked. The error rate counts every word of the original passage, so untyped words are mistakes.",
   },
   {
     id: "help-tools",
     title: "Form document tools",
     source: "help",
-    text: `${formTools.name}: ${formTools.summary} Files stay on the device. Paid product id ${formTools.id}.`,
-  },
-  {
-    id: "help-services",
-    title: "Paid practice services",
-    source: "help",
-    text: serviceOffers
-      .map((offer) => {
-        const plans = offer.plans.map((plan) => `${plan.label} (${plan.amountPaise / 100} INR)`).join(", ");
-        return `${offer.name}: ${offer.summary} Plans: ${plans}.`;
-      })
-      .join(" "),
+    text: `${formTools.name}: ${formTools.summary} Files stay on the device. Free to use.`,
   },
   {
     id: "help-exams",
@@ -60,7 +49,7 @@ const HELP_DOCS: KnowledgeDoc[] = [
     id: "help-account",
     title: "Account and privacy",
     source: "help",
-    text: "Sign in with a PaperNikalo user id. Progress, payments, and service expiry are tied to the signed-in account. Chat can only read data; it cannot change passwords, passages, payments, or entitlements.",
+    text: "Sign in with a PaperNikalo user id. Progress is tied to the signed-in account. Chat can only read data; it cannot change passwords, passages, payments, or entitlements.",
   },
 ];
 

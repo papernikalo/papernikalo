@@ -4,7 +4,7 @@ import { merchant } from "@/lib/merchant";
 import { absoluteUrl, getSiteUrl, pageUrl, siteName, siteTagline } from "@/lib/site";
 
 /** Date of the public page set published in the sitemap. */
-const sitemapUpdated = "2026-11-25";
+const sitemapUpdated = "2026-12-29";
 
 const shareImage = {
   url: "/opengraph-image",
@@ -72,11 +72,14 @@ export const publicPages: PublicPage[] = [
   },
   {
     path: "/typing",
-    title: "Delhi High Court typing test",
+    title: "Typing test for SSC, Delhi High Court, AIIMS and more",
     description:
-      "Practise the Delhi High Court SPA and PA English typing test on judgment-style passages, with exam timing and mistake counting.",
+      "Free English typing tests for SSC CHSL and CGL, Delhi High Court, Supreme Court, AIIMS, DSSSB and RRB NTPC, with each exam's time, speed and mistake limit.",
     keywords: [
+      "SSC CHSL typing test",
+      "SSC CGL DEST typing test",
       "Delhi High Court typing test",
+      "AIIMS typing test",
       "SPA typing test",
       "PA typing test",
       "English typing practice",
@@ -124,41 +127,11 @@ export const publicPages: PublicPage[] = [
     lastModified: sitemapUpdated,
   },
   {
-    path: "/jobs",
-    title: "Sample government job notices",
-    description:
-      "Sample notices for SSC CGL, UPSC Civil Services, RRB NTPC, IBPS PO, and a state sub-inspector post. Confirm the official notice before you apply.",
-    keywords: [
-      "sample government job notice",
-      "SSC CGL",
-      "UPSC CSE",
-      "RRB NTPC",
-      "IBPS PO",
-    ],
-    crumb: "Jobs",
-    parent: "/",
-    changeFrequency: "monthly",
-    priority: 0.8,
-    lastModified: sitemapUpdated,
-  },
-  {
-    path: "/notifications",
-    title: "Exam notifications",
-    description:
-      "Example admit card, result, recruitment, and last-date lines for SSC, UPSC, railways, and IBPS. These are not live alerts.",
-    keywords: ["exam notification", "admit card", "exam result", "last date to apply"],
-    crumb: "Notifications",
-    parent: "/",
-    changeFrequency: "monthly",
-    priority: 0.6,
-    lastModified: sitemapUpdated,
-  },
-  {
     path: "/about",
     title: "About PaperNikalo",
     description:
-      "PaperNikalo lists recruitment exam names from Indian government bodies and runs form photo and PDF tools in your browser.",
-    keywords: ["About PaperNikalo", "government exam list", "form document tools"],
+      "PaperNikalo offers free typing tests, steno dictation and form photo and PDF tools for government exam students.",
+    keywords: ["About PaperNikalo", "government exam typing", "form document tools"],
     crumb: "About",
     parent: "/",
     schemaType: "AboutPage",
@@ -170,7 +143,7 @@ export const publicPages: PublicPage[] = [
     path: "/contact",
     title: "Contact PaperNikalo",
     description:
-      "Email, postal address in New Delhi, and support hours for payments, refunds, and other questions about PaperNikalo.",
+      "Email, postal address in New Delhi, and support hours for questions about PaperNikalo.",
     keywords: ["contact PaperNikalo", "PaperNikalo support", "New Delhi"],
     crumb: "Contact",
     parent: "/",
@@ -183,7 +156,7 @@ export const publicPages: PublicPage[] = [
     path: "/terms",
     title: "Terms and conditions",
     description:
-      "Terms for using PaperNikalo, including sample listings, browser-based form tools, and payments in Indian rupees.",
+      "Terms for using PaperNikalo typing tests, steno dictation, AI assistant and browser-based form tools.",
     keywords: ["PaperNikalo terms", "terms and conditions"],
     crumb: "Terms",
     parent: "/",
@@ -195,21 +168,9 @@ export const publicPages: PublicPage[] = [
     path: "/privacy",
     title: "Privacy policy",
     description:
-      "What PaperNikalo stores when you create an account or pay, and how card, UPI, and netbanking details are handled.",
+      "What PaperNikalo stores when you create an account, how long it is kept, and how to ask for its removal.",
     keywords: ["PaperNikalo privacy policy", "account data"],
     crumb: "Privacy",
-    parent: "/",
-    changeFrequency: "yearly",
-    priority: 0.3,
-    lastModified: sitemapUpdated,
-  },
-  {
-    path: "/refunds",
-    title: "Cancellation and refunds",
-    description:
-      "How to cancel a PaperNikalo payment before it is captured, and when a duplicate charge or a failed tools page is refunded.",
-    keywords: ["PaperNikalo refund", "cancellation and refunds"],
-    crumb: "Cancellation and refunds",
     parent: "/",
     changeFrequency: "yearly",
     priority: 0.3,

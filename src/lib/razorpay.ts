@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { productById } from "@/lib/catalog";
+import { paymentsOpen, productById } from "@/lib/catalog";
 import { absoluteUrl } from "@/lib/site";
 
 const ORDER_HOURS = 2;
@@ -113,6 +113,9 @@ async function razorpay(path: string, init?: { method?: string; body?: string })
 }
 
 export async function createOrder(productId: string) {
+  if (!paymentsOpen) {
+    throw new PaymentError("PaperNikalo is free right now, so there is nothing to pay.", 410);
+  }
   const product = productById(productId);
   if (!product || !Number.isInteger(product.amountPaise) || product.amountPaise < 100) {
     throw new PaymentError("That item is not for sale.", 400);

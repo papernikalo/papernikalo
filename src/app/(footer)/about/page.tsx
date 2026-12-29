@@ -15,25 +15,25 @@ export default function AboutPage() {
   return (
     <LegalPage
       title={page.title}
-      description="Exam names from across India, plus tools for the photo and papers a form asks for."
+      description="Free typing tests, steno dictation and form tools for government exam students."
     >
       <JsonLd data={pageJsonLd(page)} />
       <PolicyNav />
       <p>
-        {merchant.legalName} runs {siteName}. The list covers recruitment exams from Indian
-        government bodies, and a name is linked when the official address is known. Vacancy
-        counts, dates, and alerts here are examples. They are not the live notice.
+        {merchant.legalName} runs {siteName}. Typing tests and steno dictation follow the rules in
+        each exam&apos;s official notice, which is linked where we have it. Always confirm the
+        rules in the latest notice for your exam.
       </p>
       <p>
-        The paid part is the form tools: a photo, a signature, a plain background, and PDFs. The
-        files are handled in your browser and are not sent to {siteName}.
+        The form tools prepare a photo, a signature, a plain background, and PDFs. The files are
+        handled in your browser and are not sent to {siteName}. Everything here is free.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         {[
           { href: "/typing", title: "Typing", text: "Exam-style typing tests.", accent: "#C2410C" },
           { href: "/steno", title: "Steno", text: "Dictation practice and tests.", accent: "#C2410C" },
           { href: "/tools", title: "Tools", text: "Photo, signature, and PDF tools in your browser.", accent: "#C2410C" },
-          { href: "/contact", title: "Contact", text: "Questions about a payment or the site.", accent: "#C2410C" },
+          { href: "/contact", title: "Contact", text: "Questions about the site.", accent: "#C2410C" },
         ].map((item) => (
           <Link
             key={item.href}

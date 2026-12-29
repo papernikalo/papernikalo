@@ -1,5 +1,5 @@
 export const siteName = "PaperNikalo";
-export const siteTagline = "Government job notices across India";
+export const siteTagline = "Free typing tests and steno practice for government exams";
 
 /** Fixed reference date so open and closed labels stay static. */
 export const asOf = "2026-11-17";

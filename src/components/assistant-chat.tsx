@@ -12,7 +12,10 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { ChatProblem, ChatReply } from "@/components/chat-reply";
 import { readLocalChat, writeLocalChat } from "@/lib/assistant/chat-local";
+
+const REPLY_TIMEOUT_MS = 40_000;
 
 const suggestions = [
   {
@@ -46,7 +49,7 @@ const demoThread = [
   },
 ] as const;
 
-function textFromMessage(message: UIMessage) {
+export function textFromMessage(message: UIMessage) {
   return message.parts
     .filter((part): part is { type: "text"; text: string } => part.type === "text")
     .map((part) => part.text)
@@ -65,7 +68,8 @@ async function persistHistory(messages: UIMessage[]) {
   }
 }
 
-function useAssistantThread() {
+/** `visible` is false while the floating chat is closed, so opening it scrolls to the latest message. */
+export function useAssistantThread(visible = true) {
   const { user, ready } = useAuth();
   const [draft, setDraft] = useState("");
   const [historyReady, setHistoryReady] = useState(false);
@@ -84,7 +88,8 @@ function useAssistantThread() {
     [],
   );
 
-  const { messages, setMessages, sendMessage, status, error, stop, clearError } = useChat({
+  const [timedOut, setTimedOut] = useState(false);
+  const { messages, setMessages, sendMessage, regenerate, status, error, stop, clearError } = useChat({
     transport,
     onFinish: ({ messages: next, isAbort, isError }) => {
       const signedIn = userRef.current;
@@ -96,6 +101,28 @@ function useAssistantThread() {
 
   const busy = status === "submitted" || status === "streaming";
   const hasRealChat = messages.length > 0;
+  const last = messages[messages.length - 1];
+  const waiting = busy && !(last?.role === "assistant" && textFromMessage(last));
+  const problem = timedOut
+    ? "The reply is taking too long."
+    : error
+      ? "The reply could not be loaded."
+      : "";
+
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setTimeout(() => {
+      setTimedOut(true);
+      void stop();
+    }, REPLY_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [waiting, stop]);
+
+  function retry() {
+    setTimedOut(false);
+    clearError();
+    void regenerate();
+  }
 
   useEffect(() => {
     if (!ready) return;
@@ -150,7 +177,7 @@ function useAssistantThread() {
   }, [messages, busy, user, historyReady]);
 
   useEffect(() => {
-    if (!hasRealChat) return;
+    if (!visible || !hasRealChat) return;
     const list = listRef.current;
     if (!list) return;
     const run = () => {
@@ -165,7 +192,7 @@ function useAssistantThread() {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, [messages, busy, historyReady, hasRealChat]);
+  }, [messages, busy, historyReady, hasRealChat, visible]);
 
   useLayoutEffect(() => {
     const el = textareaRef.current;
@@ -178,6 +205,7 @@ function useAssistantThread() {
     const text = prompt.trim();
     if (!text || busy) return;
     setDraft("");
+    setTimedOut(false);
     clearError();
     await sendMessage({ text });
   }
@@ -206,7 +234,10 @@ function useAssistantThread() {
     messages,
     busy,
     hasRealChat,
-    error,
+    last,
+    waiting,
+    problem,
+    retry,
     stop,
     ask,
     onSubmit,
@@ -260,7 +291,10 @@ function AskAiPageChat({
     messages,
     busy,
     hasRealChat,
-    error,
+    last,
+    waiting,
+    problem,
+    retry,
     stop,
     ask,
     onSubmit,
@@ -293,11 +327,12 @@ function AskAiPageChat({
                 <div key={message.id} className="flex gap-3">
                   <AiMark className="mt-0.5 h-8 w-8 text-[12px]" />
                   <div className="min-w-0 flex-1 pt-1 text-[15px] leading-7 text-[#0D0D0D]">
-                    <div className="whitespace-pre-wrap">{text || (busy ? "…" : "")}</div>
+                    <ChatReply text={text} busy={busy} />
                   </div>
                 </div>
               );
             })}
+            {waiting && last?.role === "user" ? <ChatReply text="" busy /> : null}
             <div ref={endRef} aria-hidden="true" className="h-px w-full shrink-0" />
           </div>
         ) : (
@@ -333,9 +368,7 @@ function AskAiPageChat({
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E8E8EA]/80 bg-[#F7F7F8]/95 px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:px-6">
         <form onSubmit={onSubmit} className="mx-auto w-full max-w-3xl">
-          {error ? (
-            <p className="mb-2 rounded-xl bg-[#FEF2F2] px-3 py-2 text-[12px] text-[#991B1B]">{error.message}</p>
-          ) : null}
+          {problem ? <ChatProblem message={problem} onRetry={retry} className="mb-2 rounded-xl px-3 py-2" /> : null}
           <div className="rounded-[28px] border border-[#E5E5E5] bg-white px-3 py-2 shadow-[0_8px_30px_rgba(0,0,0,0.06)] focus-within:border-[#D1D5DB]">
             <label htmlFor={inputId} className="sr-only">
               Message PaperNikalo AI
@@ -398,7 +431,10 @@ function HomeCardChat({
     messages,
     busy,
     hasRealChat,
-    error,
+    last,
+    waiting,
+    problem,
+    retry,
     stop,
     ask,
     onSubmit,
@@ -431,10 +467,11 @@ function HomeCardChat({
                       : "mr-auto max-w-[95%] rounded-2xl rounded-bl-sm bg-white px-4 py-3 text-[15px] leading-snug text-[#16245C]"
                   }
                 >
-                  <div className="whitespace-pre-wrap">{text || (busy && !mine ? "…" : "")}</div>
+                  {mine ? <div className="whitespace-pre-wrap">{text}</div> : <ChatReply text={text} busy={busy} />}
                 </div>
               );
             })}
+            {waiting && last?.role === "user" ? <ChatReply text="" busy /> : null}
             <div ref={endRef} aria-hidden="true" className="h-px w-full shrink-0" />
           </div>
         ) : (
@@ -468,10 +505,8 @@ function HomeCardChat({
         )}
       </div>
 
-      {error ? (
-        <p className="border-t border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-[12px] text-[#991B1B] sm:px-[22px]">
-          {error.message}
-        </p>
+      {problem ? (
+        <ChatProblem message={problem} onRetry={retry} className="border-t border-[#FECACA] px-4 py-2 sm:px-[22px]" />
       ) : null}
 
       <form

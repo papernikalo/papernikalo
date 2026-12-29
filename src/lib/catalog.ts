@@ -2,6 +2,9 @@
  * Prices charged by this site. The browser never chooses the amount.
  * `amountPaise` is Indian rupees times 100, which is the unit Razorpay requires.
  */
+/** False while the whole site is free. The order API refuses new payments; old ones can still be verified. */
+export const paymentsOpen: boolean = false;
+
 export type ServiceId = "typing" | "steno";
 export type BillingPeriod = "month" | "year";
 

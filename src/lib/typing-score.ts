@@ -57,9 +57,15 @@ export function countedCharacters(text: string) {
   return text.replace(/\r?\n/g, " ").length;
 }
 
-export function alignWords(typed: string[], reference: string[]): AlignedWord[] {
+/**
+ * Matches typed words to the passage. By default it stops where the typing stopped.
+ * With `whole`, every word after that point is a missed word too.
+ */
+export function alignWords(typed: string[], reference: string[], whole = false): AlignedWord[] {
   const rows = typed.length;
-  const cols = Math.min(reference.length, rows + 60);
+  const cols = whole ? reference.length : Math.min(reference.length, rows + 60);
+  const typedKeys = typed.map(normalizeWord);
+  const referenceKeys = reference.map(normalizeWord);
   const width = cols + 1;
   const cost = new Uint32Array((rows + 1) * width);
   const op = new Uint8Array((rows + 1) * width);
@@ -75,8 +81,8 @@ export function alignWords(typed: string[], reference: string[]): AlignedWord[] 
     for (let col = 1; col <= cols; col += 1) {
       const typedWord = typed[row - 1];
       const expected = reference[col - 1];
-      const typedKey = normalizeWord(typedWord);
-      const expectedKey = normalizeWord(expected);
+      const typedKey = typedKeys[row - 1];
+      const expectedKey = referenceKeys[col - 1];
       const change =
         typedWord === expected ? 0 : typedKey === expectedKey && typedKey !== "" ? 1 : 2;
       let best = cost[(row - 1) * width + (col - 1)] + change;
@@ -87,7 +93,8 @@ export function alignWords(typed: string[], reference: string[]): AlignedWord[] 
         best = extra;
         step = 1;
       }
-      if (missed < best) {
+      // On a tie, `whole` keeps matches early so the untyped tail stays in one piece.
+      if (missed < best || (whole && missed === best)) {
         best = missed;
         step = 2;
       }
@@ -96,9 +103,9 @@ export function alignWords(typed: string[], reference: string[]): AlignedWord[] 
     }
   }
 
-  let end = 0;
+  let end = whole ? cols : 0;
   let best = Number.POSITIVE_INFINITY;
-  for (let col = 0; col <= cols; col += 1) {
+  for (let col = 0; !whole && col <= cols; col += 1) {
     const here = cost[rows * width + col];
     if (here <= best) {
       best = here;
@@ -133,6 +140,46 @@ export function alignWords(typed: string[], reference: string[]): AlignedWord[] 
   return aligned.reverse();
 }
 
+function countMistakes(aligned: AlignedWord[]) {
+  const counts = { ok: 0, half: 0, sub: 0, missed: 0, extra: 0 };
+  for (const word of aligned) counts[word.kind] += 1;
+  const full = counts.sub + counts.missed + counts.extra;
+  return { counts, full, mistakes: full + counts.half / 2 };
+}
+
+/** The one error rate used for cards, messages, pass or fail and Progress. Two decimals, as SSC rounds. */
+function errorRate(mistakes: number, words: number) {
+  return words ? Math.round((mistakes / words) * 10000) / 100 : 100;
+}
+
+export function accuracyOf(errorPercent: number) {
+  return Math.max(0, Math.round((100 - errorPercent) * 100) / 100);
+}
+
+/** SSC steno formula: (full mistakes + half mistakes / 2) x 100 / words in the original passage. */
+export function scoreSteno(typed: string[], reference: string[], limit: number) {
+  const aligned = alignWords(typed, reference, true);
+  const { counts, full, mistakes } = countMistakes(aligned);
+  const errorPercent = errorRate(mistakes, reference.length);
+  return {
+    aligned,
+    full,
+    half: counts.half,
+    correct: counts.ok,
+    errorPercent,
+    accuracy: accuracyOf(errorPercent),
+    pass: errorPercent <= limit,
+  };
+}
+
+/** Marks each passage word reached so far, and gives the accuracy the result page would show. */
+export function markPassage(typed: string[], reference: string[]) {
+  const aligned = alignWords(typed, reference);
+  const marks = aligned.flatMap((word) => (word.kind === "extra" ? [] : [word.kind === "ok"]));
+  const accuracy = typed.length ? accuracyOf(errorRate(countMistakes(aligned).mistakes, typed.length)) : 100;
+  return { marks, accuracy };
+}
+
 export function scoreAttempt({
   typedText,
   reference,
@@ -148,26 +195,17 @@ export function scoreAttempt({
 }): TypingScore {
   const typedWords = wordsOf(typedText);
   const aligned = alignWords(typedWords, reference);
-  const counts = { ok: 0, half: 0, sub: 0, missed: 0, extra: 0 };
-  for (const word of aligned) {
-    if (word.kind === "ok") counts.ok += 1;
-    else if (word.kind === "half") counts.half += 1;
-    else if (word.kind === "sub") counts.sub += 1;
-    else if (word.kind === "missed") counts.missed += 1;
-    else counts.extra += 1;
-  }
-
-  const fullMistakes = counts.sub + counts.missed + counts.extra;
-  const mistakes = fullMistakes + counts.half / 2;
+  const { counts, full: fullMistakes, mistakes } = countMistakes(aligned);
   const chars = countedCharacters(typedText);
   const minutes = Math.max(seconds, 1) / 60;
   const wordUnits = chars / CHARACTERS_PER_WORD;
   const gross = wordUnits / minutes;
   const net = Math.max(0, (wordUnits - mistakes) / minutes);
-  const errorPercent = wordUnits ? (mistakes / wordUnits) * 100 : 0;
-  const accuracy = typedWords.length ? (counts.ok / typedWords.length) * 100 : 0;
+  // Notices set the limit as a share of "total words typed". Speed alone uses five characters a word.
+  const errorPercent = errorRate(mistakes, typedWords.length);
+  const accuracy = accuracyOf(errorPercent);
   const chargedMistakes =
-    rules.cutsOver === undefined ? 0 : Math.max(0, mistakes - (wordUnits * rules.cutsOver) / 100);
+    rules.cutsOver === undefined ? 0 : Math.max(0, mistakes - (typedWords.length * rules.cutsOver) / 100);
   const counted = Math.max(0, (wordUnits - chargedMistakes * WORDS_CUT_PER_MISTAKE) / minutes);
   const overLimit = rules.limit !== undefined && errorPercent > rules.limit;
   const pass = counted >= rules.wpm && !overLimit;

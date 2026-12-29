@@ -6,24 +6,29 @@ import { useAuth } from "@/components/auth-provider";
 import { LeaveGuard } from "@/components/leave-guard";
 import { ConfirmStartDialog, SignInModal } from "@/components/start-dialogs";
 import { useTestChrome } from "@/components/test-chrome";
+import dictationAudio from "@/lib/dictation-audio.json";
+import { stenoMinutes, stenoRules } from "@/lib/exam-bodies";
 import { clearLocalDraft, writeLocalDraft } from "@/lib/local-draft";
 import { usePracticeCatalog, usePracticeReady } from "@/lib/practice-catalog";
 import type { StenoDictation } from "@/lib/steno-dictations";
 import type { StenoAttemptRow } from "@/lib/steno-progress";
-import { alignWords, wordsOf, type AlignedWord } from "@/lib/typing-score";
+import { scoreSteno, wordsOf, type AlignedWord } from "@/lib/typing-score";
 
 const STENO_DRAFT_KEY = "papernikalo-steno-draft";
 const STENO_DONE_KEY = "papernikalo-steno-done";
 const SPEED_KEY = "papernikalo-steno-speed";
 const MODE_KEY = "papernikalo-steno-mode";
 const PAGE_SIZE = 9;
-const PASS_ERROR = 7;
+const PASS_ERROR = stenoRules.D.limit;
 const WORD_CATEGORIES = [400, 840] as const;
 
 const speeds = [60, 80, 100, 120];
 const MIN_SPEED = 40;
 const MAX_SPEED = 200;
 const WORDS_PER_CHUNK = 8;
+
+/** Recorded Kokoro files made by scripts/make-dictation-audio.py. Other dictations use the device voice. */
+const recorded = new Set<string>(dictationAudio);
 
 type SpeechChunk = { start: number; end: number; text: string };
 
@@ -131,6 +136,7 @@ export function StenoPractice({
   const playToken = useRef(0);
   const spokenRef = useRef(0);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
   const queueRef = useRef<SpeechChunk[]>([]);
   const chunkRef = useRef<{ start: number; end: number; began: number; words: number } | null>(null);
   const chunkIndexRef = useRef(0);
@@ -138,6 +144,7 @@ export function StenoPractice({
   const continueRef = useRef<(index: number) => void>(() => {});
   const typeStarted = useRef<number | null>(null);
   const typeEndsAt = useRef<number | null>(null);
+  const speedMenuRef = useRef<HTMLDivElement>(null);
   const practiceListRef = useRef<HTMLElement>(null);
   const expireSubmitRef = useRef<() => void>(() => {});
   const { user, ready } = useAuth();
@@ -157,16 +164,12 @@ export function StenoPractice({
   const spokenWords = wordsOf(script.slice(0, spoken)).length;
   const totalSeconds = speed > 0 ? (scriptWords.length / speed) * 60 : 0;
   const elapsedSeconds = speed > 0 ? (spokenWords / speed) * 60 : 0;
-  const typeLimitSeconds = isTest && speed > 0 && scriptWords.length > 0
-    ? Math.max(60, Math.round((scriptWords.length / speed) * 60 * 10))
+  const typeLimitSeconds = isTest && scriptWords.length > 0
+    ? stenoMinutes(scriptWords.length, language) * 60
     : 0;
+  const hasRecording = recorded.has(dictation.id) && speeds.includes(speed);
   const segmentCount = Math.max(1, Math.ceil(scriptWords.length / 20) || 1);
   const segmentIndex = Math.min(segmentCount - 1, Math.floor(spokenWords / 20));
-
-  useEffect(() => {
-    if (dictations.some((item) => item.id === dictationId)) return;
-    setDictationId(dictations[0]?.id ?? "");
-  }, [dictations, dictationId]);
 
   useEffect(() => {
     const savedSpeed = Number(localStorage.getItem(SPEED_KEY));
@@ -176,6 +179,24 @@ export function StenoPractice({
     }
     if (savedMode === "test" || savedMode === "practice") setMode(savedMode);
   }, []);
+
+  useEffect(() => {
+    if (!speedOpen) return;
+    function closeOnOutside(event: PointerEvent) {
+      if (!speedMenuRef.current?.contains(event.target as Node)) setSpeedOpen(false);
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setSpeedOpen(false);
+      speedMenuRef.current?.querySelector("button")?.focus();
+    }
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [speedOpen]);
 
   useEffect(() => {
     localStorage.setItem(SPEED_KEY, String(speed));
@@ -275,6 +296,7 @@ export function StenoPractice({
     queueRef.current = [];
     utteranceRef.current = null;
     window.speechSynthesis?.cancel();
+    audioRef.current?.pause();
     spokenRef.current = 0;
     setPlaying(false);
     setSpoken(0);
@@ -346,7 +368,39 @@ export function StenoPractice({
     if (synth.paused) synth.resume();
   }
 
+  /** The file is paced at exactly `rateSpeed` words a minute, so time and word position convert directly. */
+  function playRecording(charIndex: number, rateSpeed: number) {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const token = ++playToken.current;
+    const src = `/dictation-audio/${dictation.id}-${rateSpeed}.m4a`;
+    if (audio.getAttribute("src") !== src) audio.src = src;
+    audio.currentTime = (wordsOf(script.slice(0, charIndex)).length / rateSpeed) * 60;
+    audio.ontimeupdate = () => {
+      if (playToken.current !== token) return;
+      const at = charIndexOfWord(script, Math.floor((audio.currentTime / 60) * rateSpeed));
+      spokenRef.current = at;
+      setSpoken(at);
+    };
+    audio.onended = () => finishSpeech(token);
+    const failed = () => {
+      if (playToken.current !== token) return;
+      setPlaying(false);
+      setSpeechNote("The audio did not load. Check your connection and tap play again.");
+    };
+    audio.onerror = failed;
+    setSpeechNote("");
+    setPlaying(true);
+    audio.play().catch((error: unknown) => {
+      if (!(error instanceof DOMException && error.name === "AbortError")) failed();
+    });
+  }
+
   function speakFrom(charIndex: number, rateSpeed = speed) {
+    if (hasRecording) {
+      playRecording(charIndex, rateSpeed);
+      return;
+    }
     const synth = window.speechSynthesis;
     if (!synth || !script) {
       setSpeechNote("This browser cannot play dictation audio. Open the page in Chrome or Safari.");
@@ -391,8 +445,9 @@ export function StenoPractice({
   }
 
   function togglePlay() {
+    setSpeedOpen(false);
     const synth = window.speechSynthesis;
-    if (!synth) {
+    if (!synth && !hasRecording) {
       setSpeechNote("This browser cannot play dictation audio. Open the page in Chrome or Safari.");
       return;
     }
@@ -400,7 +455,8 @@ export function StenoPractice({
     if (playing) {
       playToken.current += 1;
       chunkRef.current = null;
-      synth.cancel();
+      synth?.cancel();
+      audioRef.current?.pause();
       setPlaying(false);
       return;
     }
@@ -427,7 +483,7 @@ export function StenoPractice({
 
   const comparison = useMemo(() => {
     if (!submitted) return null;
-    return alignWords(wordsOf(transcript), scriptWords);
+    return scoreSteno(wordsOf(transcript), scriptWords, PASS_ERROR);
   }, [scriptWords, submitted, transcript]);
 
   const sessionOpen = phase === "session" && !submitted;
@@ -534,10 +590,7 @@ export function StenoPractice({
     if (!options?.allowEmpty && transcript.trim().length === 0) return;
     submittedRef.current = true;
     const reference = scriptWords;
-    const rows = alignWords(wordsOf(transcript), reference);
-    const correct = rows.filter((row) => row.kind === "ok").length;
-    const mistakes = rows.length - correct;
-    const accuracy = reference.length ? Math.round((correct / reference.length) * 1000) / 10 : 0;
+    const { accuracy, correct, full, half } = scoreSteno(wordsOf(transcript), reference, PASS_ERROR);
     setSubmitted(true);
     try {
       sessionStorage.setItem(STENO_DONE_KEY, "1");
@@ -560,7 +613,7 @@ export function StenoPractice({
         accuracy,
         correct,
         words: reference.length,
-        mistakes,
+        mistakes: full + half,
       }),
     })
       .then(async (response) => {
@@ -615,6 +668,11 @@ export function StenoPractice({
     return `${row.item.title} ${row.topic}`.toLowerCase().includes(needle);
   });
   const visible = filtered.slice(0, visibleCount);
+  const firstVisibleId = visible[0]?.item.id;
+  const selectionHidden = !visible.some((row) => row.item.id === dictationId);
+  useEffect(() => {
+    if (phase === "setup" && selectionHidden && firstVisibleId) setDictationId(firstVisibleId);
+  }, [phase, selectionHidden, firstVisibleId]);
   const selectedWords = scriptWords.length;
   const typedWords = wordsOf(transcript).length;
   const typingMinutes = typeStarted.current ? Math.max((performance.now() - typeStarted.current) / 60000, 1 / 60) : 0;
@@ -745,7 +803,7 @@ export function StenoPractice({
 
           <aside className="flex w-full shrink-0 flex-col gap-5 rounded-2xl border border-[#E5E7EB] bg-white p-6 lg:sticky lg:top-6 lg:w-[340px]">
             <div>
-              <div className="text-xs tracking-[0.06em] text-[#6B7280] uppercase">Selected · sticky while you scroll</div>
+              <div className="text-xs tracking-[0.06em] text-[#6B7280] uppercase">Selected</div>
               <div className="mt-1.5 font-display text-[22px] leading-tight font-semibold">{dictation.title}</div>
               <div className="mt-1.5 text-[13px] text-[#4B5563]">
                 {dictation.topic || "Dictation"} · {selectedWords} words
@@ -772,13 +830,22 @@ export function StenoPractice({
             </div>
             <div className="flex flex-col gap-2 rounded-xl bg-[#F5F6F8] p-3.5 text-[13px] text-[#374151]">
               <div className="flex justify-between"><span>Dictation</span><span className="font-semibold text-[#111827]">{dictationLength(selectedWords, speed)}</span></div>
-              <div className="flex justify-between"><span>Transcription</span><span className="font-semibold text-[#111827]">{isTest ? transcriptionLength(selectedWords, speed) : "No limit"}</span></div>
+              <div className="flex justify-between"><span>Transcription</span><span className="font-semibold text-[#111827]">{isTest ? (selectedWords ? `${stenoMinutes(selectedWords, language)} min` : "—") : "No limit"}</span></div>
               <div className="flex justify-between"><span>Exam pattern</span><span className="font-semibold text-[#111827]">SSC Grade D</span></div>
+              {isTest ? (
+                <p className="border-t border-[#E5E7EB] pt-2 text-[#4B5563]">
+                  Transcription is scaled from the SSC time: {stenoRules.D.minutes[language]} min for {stenoRules.D.words} words.{" "}
+                  <a href={stenoRules.source.href} target="_blank" rel="noopener" className="font-semibold text-[#1E3A8A] underline underline-offset-2">
+                    {stenoRules.source.name} (PDF)
+                  </a>
+                  , checked {stenoRules.checked}
+                </p>
+              ) : null}
             </div>
             <button
               type="button"
               onClick={requestStart}
-              disabled={!contentReady || dictations.length === 0 || !dictation.id}
+              disabled={!contentReady || visible.length === 0 || !dictation.id}
               className="h-[52px] rounded-xl bg-[#C2410C] text-base font-semibold text-white disabled:opacity-40"
             >
               Start dictation
@@ -790,7 +857,8 @@ export function StenoPractice({
   }
 
   if (submitted && comparison) {
-    const result = summarise(comparison, typedWords);
+    const result = comparison;
+    const practiceWords = wordsToPractise(comparison.aligned);
     const typedMinutes = typeStarted.current ? Math.max(1, Math.round((performance.now() - typeStarted.current) / 60000)) : 0;
     const limitMinutes = typeLimitSeconds > 0 ? Math.round(typeLimitSeconds / 60) : 0;
     return (
@@ -836,9 +904,11 @@ export function StenoPractice({
               <button
                 type="button"
                 onClick={() => {
-                  const index = dictations.findIndex((item) => item.id === dictation.id);
-                  const next = dictations[(index + 1) % dictations.length];
-                  if (next) selectDictation(next.id);
+                  const index = filtered.findIndex((row) => row.item.id === dictation.id);
+                  const nextIndex = (index + 1) % filtered.length;
+                  const next = filtered[nextIndex];
+                  if (next) selectDictation(next.item.id);
+                  setVisibleCount((count) => Math.max(count, nextIndex + 1));
                   setPhase("setup");
                 }}
                 className="group inline-flex h-11 items-center gap-2 rounded-xl bg-[#C2410C] px-5 text-sm font-semibold text-white transition duration-150 hover:-translate-y-0.5 hover:bg-[#A3380A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] active:translate-y-0 active:scale-[0.98]"
@@ -856,10 +926,10 @@ export function StenoPractice({
               </div>
               <div>
                 <div className={result.pass ? "font-display text-[32px] leading-none font-bold text-[#14532D] sm:text-4xl" : "font-display text-[32px] leading-none font-bold text-[#991B1B] sm:text-4xl"}>
-                  {result.errorPercent.toFixed(1)}%
+                  {result.errorPercent.toFixed(2)}%
                 </div>
                 <div className={result.pass ? "mt-1.5 text-sm text-[#166534]" : "mt-1.5 text-sm text-[#991B1B]"}>
-                  Error rate of words typed · limit for SSC Grade D is {PASS_ERROR}%
+                  Error rate of the whole passage · SSC Grade D limit is {PASS_ERROR}% for UR
                 </div>
               </div>
             </div>
@@ -899,7 +969,7 @@ export function StenoPractice({
                 </div>
               </div>
               <p className="text-[17px] leading-[2.1]">
-                {comparison.map((word, index) => (
+                {comparison.aligned.map((word, index) => (
                   <ComparedWord key={index} word={word} />
                 ))}
               </p>
@@ -914,10 +984,10 @@ export function StenoPractice({
             >
               <h2 className="text-base font-semibold">Words to practise</h2>
               <p className="text-[13px] text-[#6B7280]">Tap a word to hear it, or drill the full list</p>
-              {result.practice.length === 0 ? (
+              {practiceWords.length === 0 ? (
                 <p className="text-sm text-[#4B5563]">No mistakes in this transcription.</p>
               ) : (
-                result.practice.map((item) => (
+                practiceWords.map((item) => (
                   <button
                     key={`${item.word}-${item.note}`}
                     type="button"
@@ -937,8 +1007,8 @@ export function StenoPractice({
               )}
               <button
                 type="button"
-                disabled={result.practice.length === 0}
-                onClick={() => speakWords(result.practice.map((item) => item.word), language)}
+                disabled={practiceWords.length === 0}
+                onClick={() => speakWords(practiceWords.map((item) => item.word), language)}
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#C2410C] bg-white text-sm font-semibold text-[#C2410C] transition hover:-translate-y-0.5 hover:bg-[#C2410C] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] active:scale-[0.98] disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:bg-white disabled:hover:text-[#C2410C]"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -994,6 +1064,7 @@ export function StenoPractice({
         <Stepper step={step} />
         {step === "listen" ? (
           <>
+            {hasRecording ? <audio ref={audioRef} preload="auto" /> : null}
             <section className="flex flex-col items-center gap-5 rounded-[20px] border border-[#E5E7EB] bg-white px-4 py-8 sm:gap-7 sm:px-10 sm:py-10">
               <div className="text-sm text-[#6B7280]">
                 {spokenWords === 0 && !playing ? "Ready to play" : `Now playing · segment ${segmentIndex + 1} of ${segmentCount}`}
@@ -1043,10 +1114,11 @@ export function StenoPractice({
                     </svg>
                   )}
                 </button>
-                <div className="relative">
+                <div ref={speedMenuRef} className="relative">
                   <button
                     type="button"
                     aria-label="Change speed"
+                    aria-expanded={speedOpen}
                     disabled={isTest}
                     onClick={() => setSpeedOpen((open) => !open)}
                     className="h-14 rounded-full border border-[#D1D5DB] bg-white px-4 text-sm font-semibold text-[#374151] disabled:opacity-40"
@@ -1071,6 +1143,11 @@ export function StenoPractice({
                     ? "Exam mode: the audio plays once. Pause, rewind and speed change stay off. If the phone is on silent, no sound will play."
                     : "Practice mode: pause, rewind and speed change are allowed. If the phone is on silent, no sound will play."}
               </p>
+              {hasRecording ? null : (
+                <p className="text-center text-[13px] text-[#6B7280]">
+                  This dictation uses your device&apos;s own voice, so the voice and exact speed can vary.
+                </p>
+              )}
             </section>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2.5 text-sm text-[#4B5563]">
@@ -1263,24 +1340,19 @@ function ComparedWord({ word }: { word: AlignedWord }) {
   return <span className="rounded bg-[#FEE2E2] px-1 text-[#991B1B] line-through">{word.typed} </span>;
 }
 
-function summarise(rows: AlignedWord[], typedCount: number) {
-  let half = 0;
-  let full = 0;
+function wordsToPractise(rows: AlignedWord[]) {
   const practice: { word: string; note: string }[] = [];
   const seen = new Set<string>();
   for (const row of rows) {
     if (row.kind === "ok") continue;
-    if (row.kind === "half") half += 1;
-    else full += 1;
-    const word = row.kind === "extra" ? row.typed : row.kind === "missed" ? row.expected : row.expected;
+    const word = row.kind === "extra" ? row.typed : row.expected;
     const note = row.kind === "half" ? "spelling" : row.kind === "missed" ? "missed" : row.kind === "extra" ? "extra" : "wrong word";
     const key = `${word}-${note}`;
     if (seen.has(key) || practice.length >= 8) continue;
     seen.add(key);
     practice.push({ word, note });
   }
-  const errorPercent = typedCount ? ((full + half / 2) / typedCount) * 100 : 0;
-  return { half, full, errorPercent, pass: typedCount > 0 && errorPercent <= PASS_ERROR, practice };
+  return practice;
 }
 
 function topicTone(topic: string) {
@@ -1311,9 +1383,8 @@ function speakWords(words: string[], language: "English" | "Hindi") {
   }, 60);
 }
 
-function attemptErrorPercent(attempt: Pick<StenoAttemptRow, "mistakes" | "words" | "accuracy">) {
-  if (attempt.words > 0) return Math.round((attempt.mistakes / attempt.words) * 1000) / 10;
-  return Math.round((100 - attempt.accuracy) * 10) / 10;
+function attemptErrorPercent(attempt: Pick<StenoAttemptRow, "accuracy">) {
+  return 100 - attempt.accuracy;
 }
 
 function wordCategory(words: number) {
@@ -1332,13 +1403,6 @@ function dictationLength(words: number, wpm: number) {
   if (minutes < 1) return `${Math.max(1, Math.round(minutes * 60))} sec`;
   const rounded = Math.round(minutes);
   return `${rounded} min`;
-}
-
-function transcriptionLength(words: number, wpm: number) {
-  if (!words || !wpm) return "—";
-  const minutes = (words / wpm) * 10;
-  if (minutes < 1) return `${Math.max(1, Math.round(minutes * 60))} sec`;
-  return `${Math.round(minutes)} min`;
 }
 
 function clock(seconds: number) {

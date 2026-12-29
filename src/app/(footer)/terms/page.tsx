@@ -34,10 +34,10 @@ export default function TermsPage() {
             title: "The service",
             children: (
               <p>
-                The site shows recruitment names and sample listings. A linked name opens that body&apos;s
-                own website. Sample vacancies, dates, and alerts are not official notifications, and they
-                are not an application form. The form document tools run in your browser. {siteName} does
-                not upload those files and does not submit an application for you.
+                The site offers typing tests, steno dictation, an AI assistant and form document tools.
+                Exam rules shown here come from the notices we link, and the official notice always
+                decides. The form document tools run in your browser. {siteName} does not upload those
+                files and does not submit an application for you.
               </p>
             ),
           },
@@ -58,8 +58,8 @@ export default function TermsPage() {
             title: "Acceptable use",
             children: (
               <p>
-                Do not use the site to break the law, to interfere with it, or to present a sample listing
-                as an official result or admit card.
+                Do not use the site to break the law, to interfere with it, or to present a practice
+                result as an official one.
               </p>
             ),
           },

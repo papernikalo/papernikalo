@@ -1,7 +1,7 @@
 import { convertToModelMessages, stepCountIs, streamText, type UIMessage } from "ai";
 import { authFailure, authJson, rejectCrossSite } from "@/app/api/auth/http";
 import { saveChatHistory } from "@/lib/assistant/chat-history";
-import { assistantSystemPrompt } from "@/lib/assistant/prompt";
+import { assistantSystemPrompt, withReplyRules } from "@/lib/assistant/prompt";
 import { createAssistantTools } from "@/lib/assistant/tools";
 import { AuthError } from "@/lib/auth-config";
 import { readCurrentUser } from "@/lib/auth";
@@ -22,6 +22,8 @@ export async function POST(request: Request) {
 
     assertQwenConfigured();
 
+    const question =
+      messages[messages.length - 1]?.parts?.map((part) => (part.type === "text" ? part.text : "")).join(" ") ?? "";
     const user = await readCurrentUser();
     const userId = user?.userId ?? null;
     const tools = createAssistantTools({ userId });
@@ -29,9 +31,12 @@ export async function POST(request: Request) {
     const result = streamText({
       model: qwenModel(),
       system: assistantSystemPrompt(userId),
-      messages: await convertToModelMessages(messages),
+      messages: [
+        ...(await convertToModelMessages(messages.slice(0, -1))),
+        { role: "user", content: withReplyRules(question) },
+      ],
       tools,
-      stopWhen: stepCountIs(8),
+      stopWhen: stepCountIs(4),
       temperature: 0.3,
       maxRetries: 1,
       onError: ({ error }) => {

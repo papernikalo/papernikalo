@@ -23,6 +23,7 @@ import { clearLocalDraft, writeLocalDraft } from "@/lib/local-draft";
 import { parseTypingAttempt } from "@/lib/typing-progress";
 import {
   formatClock,
+  markPassage,
   scoreAttempt,
   wordsOf,
   type AlignedWord,
@@ -47,6 +48,13 @@ function passageFits(item: TypingPassage, examId: string, language: string) {
   if (item.examId && item.examId !== examId) return false;
   if (item.language && item.language !== language) return false;
   return true;
+}
+
+/** A language is offered only when the exam has a passage in it. English shows while passages load. */
+function offeredLanguages(langs: string, examId: string, passages: TypingPassage[]) {
+  const all = langs.split(" · ");
+  const offered = all.filter((language) => passages.some((item) => passageFits(item, examId, language)));
+  return offered.length ? offered : all.slice(0, 1);
 }
 
 export function TypingExam() {
@@ -87,7 +95,10 @@ export function TypingTest({
   const exam = useMemo(() => exams.find((item) => item.id === examId) ?? examBodies[0], [exams, examId]);
   const post = useMemo(() => exam.tests?.[postIndex], [exam, postIndex]);
   const practice = !post || mode === "practice";
-  const languages = useMemo(() => (post?.langs ?? exam.langs).split(" · "), [exam, post]);
+  const languages = useMemo(
+    () => offeredLanguages(post?.langs ?? exam.langs, exam.id, passages),
+    [exam, post, passages],
+  );
   const language = languages.includes(languageChoice) ? languageChoice : languages[0];
   const minutes = practice ? practiceMinutes : post.minutes;
   const duration = String(minutes * 60);
@@ -110,8 +121,7 @@ export function TypingTest({
   const typedPaint = useRef(0);
   const passageRef = useRef<HTMLDivElement>(null);
   const wordNodesRef = useRef<HTMLElement[]>([]);
-  const paintState = useRef({ completed: 0, current: 0, correct: 0 });
-  const typedWordsCache = useRef({ text: "", words: [] as string[] });
+  const paintState = useRef({ text: "", words: 0, marks: [] as boolean[] });
   const liveRefs = useRef({
     speed: null as HTMLSpanElement | null,
     accuracy: null as HTMLSpanElement | null,
@@ -194,8 +204,7 @@ export function TypingTest({
     }
     typedRef.current = "";
     if (inputRef.current) inputRef.current.value = "";
-    paintState.current = { completed: 0, current: 0, correct: 0 };
-    typedWordsCache.current = { text: "", words: [] };
+    paintState.current = { text: "", words: 0, marks: [] };
     startedAtRef.current = null;
     setStartedAt(null);
     setFinished(false);
@@ -317,86 +326,41 @@ export function TypingTest({
     event.preventDefault();
   }, []);
 
-  function typedWordsOf(text: string) {
-    const cache = typedWordsCache.current;
-    if (cache.text === text) return cache.words;
-
-    // Mid-word growth: completed tokens are unchanged, so reuse the prior split.
-    if (
-      text.length > cache.text.length &&
-      text.startsWith(cache.text) &&
-      !/\s$/.test(cache.text) &&
-      !/\s/.test(text.slice(cache.text.length))
-    ) {
-      if (!cache.words.length && text.trim()) cache.words = [text.trim()];
-      cache.text = text;
-      return cache.words;
-    }
-
-    cache.text = text;
-    cache.words = wordsOf(text);
-    return cache.words;
-  }
-
   function paintLiveUi(text: string) {
-    const words = passage.words;
     const nodes = wordNodesRef.current;
-    if (!words.length || !nodes.length) return;
+    if (!passage.words.length || !nodes.length) return;
 
-    const typedWords = typedWordsOf(text);
-    const trailingSpace = /\s$/.test(text) || !text;
-    const currentWord = Math.max(0, typedWords.length - (trailingSpace ? 0 : 1));
-    const completedCount = trailingSpace ? typedWords.length : Math.max(0, typedWords.length - 1);
-    const prev = paintState.current;
-    const wordChanged = completedCount !== prev.completed || currentWord !== prev.current;
-
-    if (wordChanged) {
-      const from = Math.min(prev.completed, completedCount);
-      const to = Math.max(prev.completed, completedCount);
-      for (let index = from; index < to; index += 1) {
-        const node = nodes[index];
-        if (!node) continue;
-        if (index < completedCount) {
-          node.className = typedWords[index] === words[index] ? WORD_OK : WORD_BAD;
-        } else {
-          node.className = WORD_PENDING;
-        }
+    const doneEnd = Math.max(text.lastIndexOf(" "), text.lastIndexOf("\n")) + 1;
+    const doneText = text.slice(0, doneEnd);
+    const live = liveRefs.current;
+    // Matching runs once per finished word, not on every key press.
+    if (doneText !== paintState.current.text) {
+      const typedWords = wordsOf(doneText);
+      const { marks, accuracy } = markPassage(typedWords, passage.words);
+      const before = paintState.current.marks;
+      for (let index = 0; index < Math.max(before.length, marks.length); index += 1) {
+        if (before[index] === marks[index] || !nodes[index]) continue;
+        nodes[index].className = marks[index] === undefined ? WORD_PENDING : marks[index] ? WORD_OK : WORD_BAD;
       }
-
+      const current = marks.length;
       if (highlightRef.current) {
-        if (prev.current !== currentWord) {
-          const oldNode = nodes[prev.current];
-          if (oldNode && prev.current >= completedCount) oldNode.className = WORD_PENDING;
-        }
-        const nextNode = nodes[currentWord];
-        if (nextNode && currentWord >= completedCount) nextNode.className = WORD_CURRENT;
+        const old = nodes[before.length];
+        if (old && before.length > current) old.className = WORD_PENDING;
+        if (nodes[current]) nodes[current].className = WORD_CURRENT;
       }
+      paintState.current = { text: doneText, words: typedWords.length, marks };
+      if (live.accuracy) live.accuracy.textContent = accuracy.toFixed(1);
 
-      let correctCount = prev.correct;
-      if (completedCount > prev.completed) {
-        for (let index = prev.completed; index < completedCount; index += 1) {
-          if (typedWords[index] === words[index]) correctCount += 1;
-        }
-      } else if (completedCount < prev.completed) {
-        correctCount = 0;
-        for (let index = 0; index < completedCount; index += 1) {
-          if (typedWords[index] === words[index]) correctCount += 1;
-        }
-      }
-      paintState.current = { completed: completedCount, current: currentWord, correct: correctCount };
-
-      if (currentWord !== prev.current) {
-        const box = passageRef.current;
-        const focus = nodes[Math.min(currentWord, nodes.length - 1)];
-        if (box && focus) {
-          const raw =
-            focus.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-          const top = Math.round(raw / 38) * 38;
-          if (Math.abs(box.scrollTop - top) >= 2) box.scrollTop = top;
-        }
+      const box = passageRef.current;
+      const focus = nodes[Math.min(current, nodes.length - 1)];
+      if (box && focus && current !== before.length) {
+        const raw = focus.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+        const top = Math.round(raw / 38) * 38;
+        if (Math.abs(box.scrollTop - top) >= 2) box.scrollTop = top;
       }
     }
 
+    const typedCount = paintState.current.words + (text.length > doneEnd ? 1 : 0);
     const started = startedAtRef.current;
     const elapsed =
       started === null
@@ -404,15 +368,11 @@ export function TypingTest({
         : Math.min(durationRef.current, Math.max(0, (performance.now() - started) / 1000));
     const liveGross =
       started === null ? 0 : Math.round(text.length / 5 / (Math.max(elapsed, 1) / 60));
-    const done = paintState.current.completed;
-    const liveAccuracy = done === 0 ? 100 : (paintState.current.correct / done) * 100;
-    const progress = words.length ? Math.min(100, (typedWords.length / words.length) * 100) : 0;
-
-    const live = liveRefs.current;
     if (live.speed) live.speed.textContent = String(liveGross);
-    if (live.accuracy) live.accuracy.textContent = liveAccuracy.toFixed(1);
-    if (live.words) live.words.textContent = String(typedWords.length);
-    if (live.progress) live.progress.style.width = `${progress}%`;
+    if (live.words) live.words.textContent = String(typedCount);
+    if (live.progress) {
+      live.progress.style.width = `${Math.min(100, (typedCount / passage.words.length) * 100)}%`;
+    }
   }
 
   function onType(next: string) {
@@ -736,7 +696,9 @@ export function TypingTest({
                   }
                 >
                   <span className="flex w-full items-center justify-between gap-2">
-                    <span className="text-xs font-semibold tracking-[0.04em] text-[#4B5563] uppercase">{item.langs}</span>
+                    <span className="text-xs font-semibold tracking-[0.04em] text-[#4B5563] uppercase">
+                      {offeredLanguages(item.langs, item.id, passages).join(" · ")}
+                    </span>
                     {selected ? (
                       <span className="-my-0.5 rounded-full bg-[#C2410C] px-2 py-0.5 text-xs font-medium text-white">Selected</span>
                     ) : null}
@@ -1158,10 +1120,10 @@ function ResultView({
             <h2 className="text-lg font-semibold">Mistakes in your passage</h2>
             <div className="flex flex-wrap gap-3.5 text-[13px] text-[#4B5563]">
               <span>
-                <span className="text-[#B91C1C] line-through">word</span> wrong / missing
+                <span className="text-[#B91C1C] line-through">word</span> wrong, missing or misspelt (full mistake)
               </span>
               <span>
-                <span className="bg-[#FEF3C7] px-1">word</span> spelling / punctuation
+                <span className="bg-[#FEF3C7] px-1">word</span> capitals / punctuation (half mistake)
               </span>
               <span>
                 <span className="font-semibold text-[#166534]">word</span> correct form
